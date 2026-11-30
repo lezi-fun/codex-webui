@@ -42,6 +42,7 @@ Codex WebUI connects directly to `codex app-server --stdio` and exposes the loca
 - Light and dark surfaces driven by shared Codex-style color tokens, including the monochrome transparent Codex Knot
 - Windowed long conversations instead of rendering thousands of turns at once
 - Responsive desktop and mobile layouts with full-screen Summary and Task Side Panel drawers on phones
+- On mobile, tap outside the session sidebar or start a new chat to close it
 - Localhost-only by default; authenticated LAN access is opt-in
 
 ## Requirements

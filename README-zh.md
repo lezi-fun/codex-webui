@@ -42,6 +42,7 @@ Codex WebUI 直接连接 `codex app-server --stdio`，通过响应式浏览器�
 - 使用统一 Codex 风格 token 的浅色/深色界面，以及灰色透明背景的单色 Codex Knot
 - 长会话窗口化，避免一次渲染数千条 Turn
 - 桌面与移动端响应式布局，手机端使用全屏 Summary 与 Task Side Panel 抽屉
+- 移动端点击会话侧栏外的内容区或新建会话时，侧栏自动收起
 - 默认只监听 localhost；局域网访问需显式启用认证
 
 ## 环境要求
