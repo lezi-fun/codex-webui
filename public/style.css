@@ -399,6 +399,8 @@ body{background:var(--app-main);color:var(--app-text)}
   .bottom-panel-launcher button{min-width:0;width:100%;padding:0 4px}
 }
 body.sidebar-hidden .sidebar{box-shadow:none!important}
+.sidebar-backdrop{display:none;position:fixed;inset:46px 0 0;z-index:19}
+.sidebar.mobile-open+.sidebar-backdrop{display:block}
 @media(max-width:720px){.sidebar{box-shadow:none}.sidebar.mobile-open{box-shadow:15px 0 35px rgba(0,0,0,.35)}}
 .mobile-device .sidebar{box-shadow:none}.mobile-device .sidebar.mobile-open{box-shadow:15px 0 35px rgba(0,0,0,.35)}
 
