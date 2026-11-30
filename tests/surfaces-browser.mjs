@@ -10,9 +10,35 @@ async function run(width,height,name){
  await page.waitForFunction(()=>globalThis.__codexWebuiDebug);
  await page.evaluate(async()=>{
    const api=globalThis.__codexWebuiDebug;
+   const cwd=api.state.config.defaultCwd;
+   const nativeCalls=[];
+   const originalFetch=window.fetch;
+   api.state.transport='sse';
+   window.fetch=async(resource,options)=>{
+     if(new URL(resource,location.href).pathname!=='/api/rpc')return originalFetch(resource,options);
+     const request=JSON.parse(options.body);
+     if(!['thread/read','thread/resume'].includes(request.method))return originalFetch(resource,options);
+     nativeCalls.push(request);
+     const id=request.params.threadId;
+     const status={type:id==='cold-thread'?'notLoaded':'active'};
+     return Response.json({type:'rpc/result',id:request.id,result:{thread:{id,cwd,status,turns:[]}}});
+   };
+   await api.openThread('cold-thread');
+   if(nativeCalls.some(call=>call.method==='thread/resume'))throw new Error('Browsing an unloaded thread must not resume it');
+   api.notify('thread/status/changed',{threadId:'cold-thread',status:{type:'active'}});
+   await api.openThread('thread-demo');
+   const resumes=nativeCalls.filter(call=>call.method==='thread/resume').map(call=>call.params);
+   const expected=[{threadId:'cold-thread',excludeTurns:true},{threadId:'thread-demo',excludeTurns:true}];
+   if(JSON.stringify(resumes)!==JSON.stringify(expected))throw new Error('Expected only loaded threads to subscribe');
+   window.fetch=originalFetch;
+   api.notify('item/agentMessage/delta',{threadId:'other-thread',turnId:'other-turn',itemId:'other-message',delta:'Other thread output'});
+   await api.request({id:'other-approval',method:'item/commandExecution/requestApproval',params:{threadId:'other-thread',turnId:'other-turn',itemId:'other-command',command:'other thread approval'}});
+   if(document.querySelector('#conversation').textContent.includes('Other thread output')||document.querySelector('[data-codex-approval-surface]'))throw new Error('An unrelated thread leaked into the current conversation');
    api.notify('item/started',{turnId:'turn-demo',item:{id:'cmd-demo',type:'commandExecution',status:'inProgress',command:'bun test tests/codex-surfaces.test.ts'}});
    api.notify('turn/diff/updated',{turnId:'turn-demo',threadId:'thread-demo',diff:'diff --git a/src/app.ts b/src/app.ts\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,2 +1,3 @@\n const app = true;\n-old();\n+next();\n+export { next };\n'});
    await api.request({id:'approval-demo',method:'item/commandExecution/requestApproval',params:{threadId:'thread-demo',turnId:'turn-demo',itemId:'cmd-demo',command:'bun test tests/codex-surfaces.test.ts',cwd:globalThis.__codexWebuiDebug.state.config.defaultCwd||'.',reason:'Run the focused test suite to verify the UI changes.',proposedExecpolicyAmendment:['bun','test'],startedAtMs:Date.now()}});
+   await api.request({id:'approval-demo',method:'item/commandExecution/requestApproval',params:{threadId:'thread-demo',turnId:'turn-demo',itemId:'cmd-demo',command:'bun test tests/codex-surfaces.test.ts',cwd:globalThis.__codexWebuiDebug.state.config.defaultCwd||'.',reason:'Run the focused test suite to verify the UI changes.',proposedExecpolicyAmendment:['bun','test'],startedAtMs:Date.now()}});
+   if(document.querySelectorAll('[data-codex-approval-surface]').length!==1)throw new Error('A replayed approval created a second card');
  });
  await page.waitForSelector('[data-codex-approval-surface]');
  await page.waitForSelector('.activity-command-icon svg');
@@ -35,6 +61,8 @@ async function run(width,height,name){
  await page.screenshot({path:artifact(`${name}.png`),fullPage:false});
  console.log(name,JSON.stringify({...result,errors},null,2));
  if(!result.activityIcon||result.reviewFiles!==1||result.commandLines!=='none'||result.commandText!=='bun test tests/codex-surfaces.test.ts'||result.scrollWidth>result.innerWidth||errors.length)throw new Error(`${name} failed`);
+ await page.evaluate(()=>globalThis.__codexWebuiDebug.notify('serverRequest/resolved',{threadId:'thread-demo',requestId:'approval-demo'}));
+ if(await page.locator('[data-codex-approval-surface]').count())throw new Error('A desktop decision left a stale web approval');
  await page.close();
 }
 await run(1280,720,'surfaces-desktop');
