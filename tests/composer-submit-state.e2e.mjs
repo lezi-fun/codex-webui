@@ -42,7 +42,24 @@ try{
   await page.screenshot({path:artifact('composer-submit-stop.png'),fullPage:false});
   await page.locator('#prompt').fill('Change direction while this task is running.');
   const steer=await page.evaluate(()=>({mode:document.querySelector('#sendButton')?.dataset.submitMode,title:document.querySelector('#sendButton')?.title,stopped:document.querySelector('#sendButton')?.classList.contains('stop'),arrow:Boolean(document.querySelector('#sendButton path[d="M12 19V5"]'))}));
-  await page.click('#sendButton');
+  const composing = await page.evaluate(()=>{
+    const prompt = document.querySelector('#prompt');
+    const callsBefore = window.__composerRpcCalls.length;
+    const value = prompt.value;
+    const events = [{isComposing:true}, {keyCode:229}].map(options=>{
+      const event = new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true, ...options});
+      prompt.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    return {events, valuePreserved: prompt.value===value, submitted:window.__composerRpcCalls.length!==callsBefore};
+  });
+  if(composing.events.some(Boolean)||!composing.valuePreserved||composing.submitted){
+    throw new Error('IME confirmation was intercepted: '+JSON.stringify(composing));
+  }
+  await page.locator('#prompt').press('Shift+Enter');
+  if(!(await page.locator('#prompt').inputValue()).includes('\n'))throw new Error('Shift+Enter should insert a newline');
+  await page.locator('#prompt').fill('Change direction while this task is running.');
+  await page.locator('#prompt').press('Enter');
   await page.waitForTimeout(100);
   const afterSteer=await page.evaluate(()=>({input:document.querySelector('#prompt')?.value,mode:document.querySelector('#sendButton')?.dataset.submitMode,call:window.__composerRpcCalls.find(call=>call.method==='turn/steer')}));
   await page.click('#sendButton');
