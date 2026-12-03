@@ -1,5 +1,6 @@
 import { marked } from "marked";
 import katex from "katex";
+import createDOMPurify from "dompurify";
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -39,12 +40,18 @@ export function stripAgentInternalMarkup(value = "") {
   return cleaned === source ? source : cleaned.trimEnd();
 }
 
+const TEXT_PREVIEW_EXTENSION = /(?:\.(?:md|markdown|txt|log(?:\.\d+)?|csv|tsv|jsonl?|ya?ml|toml|ini|xml|html?|css|scss|[cm]?js|tsx?|jsx|py|rb|go|rs|java|kt|c|cpp|h|hpp|sh|bash|zsh|sql|diff|patch)|(?:^|\/)(?:Dockerfile|Makefile))$/i;
+const MARKDOWN_EXTENSION = /\.(?:md|markdown)$/i;
+
 export function parseFileReference(href = "") {
   const value = decodeAttribute(href);
   if (!value || /^(?:https?:|mailto:|#)/i.test(value)) return null;
   const path = value.replace(/^file:\/\//i, "").replace(/^sandbox:/i, "");
-  const match = path.match(/^((?:\/|~\/|\.{1,2}\/|[A-Za-z]:[\\/])[^?#]*?)(?::(\d+)(?:-(\d+))?)?$/);
+  const match = path.match(/^([^?#]+?)(?::(\d+)(?:-(\d+))?)?$/);
   if (!match) return null;
+  const absoluteOrExplicit = /^(?:\/|~\/|\.{1,2}\/|[A-Za-z]:[\\/])/.test(match[1]);
+  if (!absoluteOrExplicit && (/^[a-z][a-z0-9+.-]*:/i.test(match[1]) ||
+    (!IMAGE_EXTENSION.test(match[1]) && !TEXT_PREVIEW_EXTENSION.test(match[1])))) return null;
   return {
     path: match[1],
     lineStart: match[2] ? Number(match[2]) : null,
@@ -137,12 +144,15 @@ function renderFileReference(reference, label, cwd) {
     const title = `View ${reference.path}${suffix}`;
     return `<a class="file-citation image-citation" href="#file-reference" data-file-reference="${escapeHtml(reference.path)}" data-image-src="${escapeHtml(localImageUrl(reference.path, cwd))}" data-image-title="${escapeHtml(imageTitle(reference.path))}" data-image-path="${escapeHtml(reference.path)}"${reference.lineStart == null ? "" : ` data-file-line-start="${reference.lineStart}"`}${reference.lineEnd == null ? "" : ` data-file-line-end="${reference.lineEnd}"`} title="${escapeHtml(title)}">${label}</a>`;
   }
+  const preview = TEXT_PREVIEW_EXTENSION.test(reference.path);
+  const url = escapeHtml(localDownloadUrl(reference.path, cwd));
+  const previewAttributes = preview ? ` data-file-preview="${url}"${MARKDOWN_EXTENSION.test(reference.path) ? ' data-file-markdown' : ''}` : "";
   if (reference.lineStart == null) {
     const filename = imageTitle(reference.path);
-    return `<a class="file-citation file-download" href="${escapeHtml(localDownloadUrl(reference.path, cwd))}" data-file-download="${escapeHtml(reference.path)}" download="${escapeHtml(filename)}" title="${escapeHtml(`Download ${reference.path}`)}">${label}</a>`;
+    return `<a class="file-citation file-download" href="${url}" data-file-download="${escapeHtml(reference.path)}" download="${escapeHtml(filename)}"${previewAttributes} title="${escapeHtml(`${preview ? 'Preview' : 'Download'} ${reference.path}`)}">${label}</a>`;
   }
   const title = `Open ${reference.path}${suffix}`;
-  return `<a class="file-citation" href="#file-reference" data-file-reference="${escapeHtml(reference.path)}" data-file-line-start="${reference.lineStart}"${reference.lineEnd == null ? "" : ` data-file-line-end="${reference.lineEnd}"`} title="${escapeHtml(title)}">${label}</a>`;
+  return `<a class="file-citation" href="#file-reference" data-file-reference="${escapeHtml(reference.path)}" data-file-line-start="${reference.lineStart}"${reference.lineEnd == null ? "" : ` data-file-line-end="${reference.lineEnd}"`}${previewAttributes} title="${escapeHtml(title)}">${label}</a>`;
 }
 
 function protectLocalProtocolLinks(html) {
@@ -271,6 +281,17 @@ export function renderAssistantMarkdown(source = "", { cwd = "" } = {}) {
   html = localLinks.restore(sanitizeHtml(localLinks.html)).replace(/javascript\s*:/gi, "");
   html = html.replace(/\u0000CODEX(\d+)\u0000/g, (_, index) => protectedBlocks[Number(index)] || "");
   return stripCjkSentinels(renderLinks(renderImages(html, cwd), cwd));
+}
+
+export function renderFileMarkdown(source) {
+  const html = marked.parse(source, { async: false, gfm: true, breaks: false });
+  return createDOMPurify.sanitize(html, {
+    ALLOWED_TAGS: ["a", "blockquote", "br", "code", "del", "em", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "li", "ol", "p", "pre", "strong", "table", "tbody", "td", "th", "thead", "tr", "ul"],
+    ALLOWED_ATTR: ["href", "title", "start"],
+    ALLOWED_URI_REGEXP: /^(?:https?:\/\/|mailto:)/i,
+    ALLOW_ARIA_ATTR: false,
+    ALLOW_DATA_ATTR: false,
+  });
 }
 
 export { escapeHtml };

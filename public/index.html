@@ -311,6 +311,19 @@
     </div>
   </div>
 </dialog>
+<dialog class="image-viewer file-preview" id="filePreview" aria-labelledby="filePreviewTitle">
+  <div class="image-viewer-card">
+    <header class="image-viewer-toolbar">
+      <div class="image-viewer-heading"><strong id="filePreviewTitle"></strong><span id="filePreviewPath"></span></div>
+      <a class="image-viewer-original" id="filePreviewDownload" download>Download</a>
+      <form method="dialog"><button class="icon-button" type="submit" title="Close preview" aria-label="Close preview" autofocus><span class="icon-slot" data-icon="x"></span></button></form>
+    </header>
+    <div class="file-preview-stage">
+      <p id="filePreviewStatus" role="status" hidden></p>
+      <div id="filePreviewContent"></div>
+    </div>
+  </div>
+</dialog>
 <div class="toast" id="toast"></div>
 </body>
 </html>

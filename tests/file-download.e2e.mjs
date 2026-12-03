@@ -13,6 +13,8 @@ const fixtureRoot=mkdtempSync(join(tmpdir(),'codex-webui-download-'));
 const fixture=join(fixtureRoot,"agent's result.txt");
 const body='downloaded from the Codex conversation\n';
 writeFileSync(fixture,body);
+writeFileSync(join(fixtureRoot,'preview.md'),'# Preview heading\n\n**Bold text**\n\n<img src="https://preview.invalid/image.png">\n<script>window.previewScriptRan=true</script>');
+writeFileSync(join(fixtureRoot,'large.log'),'first line\nsecond line\nthird line\n'+'a'.repeat(512*1024));
 const server=Bun.spawn(['bun','run','server.ts'],{cwd:root,env:{...process.env,HOST:'127.0.0.1',PORT:String(port)},stdout:'ignore',stderr:'ignore'});
 let browser;
 let uploadedDirectory;
@@ -70,18 +72,32 @@ try{
     return document.querySelector('#prompt').dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
   });
   if(!textPasteAllowed)throw new Error('Normal text paste should retain its default behavior');
-  await page.evaluate(({fixture})=>{
+  await page.evaluate(({fixture,fixtureRoot})=>{
     const api=globalThis.__codexWebuiDebug;
     api.state.active={id:'download-thread',cwd:'/tmp',source:'local'};
     document.querySelector('#conversation').replaceChildren();
-    api.notify('item/completed',{turnId:'download-turn',item:{id:'download-answer',type:'agentMessage',phase:'final_answer',text:`The result is ready. :codex-file-citation{path="${fixture}" purpose="output" artifact_kind="workbook"}`}});
-  },{fixture});
-  const link=page.locator('[data-local-conversation-final-assistant] a[data-file-download]');
+    api.notify('item/completed',{turnId:'download-turn',item:{id:'download-answer',type:'agentMessage',phase:'final_answer',cwd:fixtureRoot,text:`The result is ready. :codex-file-citation{path="${fixture}" purpose="output" artifact_kind="workbook"}\n\n[Markdown](preview.md) [Log](large.log:2-3)`}});
+  },{fixture,fixtureRoot});
+  await page.getByRole('link',{name:'Markdown',exact:true}).click();
+  await page.getByRole('heading',{name:'Preview heading'}).waitFor();
+  if(await page.locator('#filePreviewContent strong').textContent()!=='Bold text')throw new Error('Markdown was not rendered');
+  if(await page.locator('#filePreviewContent img,#filePreviewContent script').count()||
+     await page.evaluate(()=>Boolean(window.previewScriptRan)))throw new Error('Preview rendered active Markdown content');
+  await page.keyboard.press('Escape');
+  await page.getByRole('link',{name:'Log',exact:true}).click();
+  await page.locator('#filePreviewContent mark').waitFor();
+  if(await page.locator('#filePreviewContent mark').textContent()!=='second line\nthird line')throw new Error('Preview did not highlight cited log lines');
+  if(!(await page.locator('#filePreviewStatus').textContent()).includes('512 KiB'))throw new Error('Large preview did not indicate truncation');
+  await page.keyboard.press('Escape');
+  const link=page.getByRole('link',{name:"agent's result.txt",exact:true});
   await link.waitFor();
   const attributes=await link.evaluate(node=>({href:node.getAttribute('href'),download:node.getAttribute('download'),path:node.dataset.fileDownload}));
   if(!attributes.href?.startsWith('/api/files/download?')||attributes.download!=="agent's result.txt"||attributes.path!==fixture)throw new Error(`Unexpected download link: ${JSON.stringify(attributes)}`);
-  const downloadPromise=page.waitForEvent('download');
   await link.click();
+  await page.locator('#filePreviewContent pre').waitFor();
+  if(await page.locator('#filePreviewContent pre').textContent()!==body)throw new Error('Text preview did not show the file contents');
+  const downloadPromise=page.waitForEvent('download');
+  await page.locator('#filePreviewDownload').click();
   const download=await downloadPromise;
   const downloadedPath=await download.path();
   if(download.suggestedFilename()!=="agent's result.txt"||!downloadedPath||readFileSync(downloadedPath,'utf8')!==body)throw new Error(`Browser download was incorrect: ${download.suggestedFilename()}`);

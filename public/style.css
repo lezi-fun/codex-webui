@@ -506,6 +506,14 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .image-viewer-stage{min-width:0;min-height:0;flex:1;display:grid;place-items:center;overflow:auto;padding:20px;background:#0d0d0d}
 .image-viewer-stage img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;box-shadow:0 8px 36px rgba(0,0,0,.35)}
 .image-viewer-error{padding:12px 16px;border-radius:9px;background:rgba(255,255,255,.07);color:rgba(255,255,255,.65);font-size:13px}
+.file-preview{max-width:1080px;color:var(--app-text);background:var(--app-panel);border-color:var(--app-border-default)}
+.file-preview .image-viewer-toolbar{background:var(--app-panel);border-color:var(--app-border-default)}
+.file-preview .image-viewer-heading span,.file-preview .image-viewer-original,.file-preview .image-viewer-toolbar .icon-button{color:var(--app-text-secondary)}
+.file-preview .image-viewer-original:hover,.file-preview .image-viewer-toolbar .icon-button:hover{color:var(--app-text);background:var(--app-hover)}
+.file-preview-stage{flex:1;min-height:0;overflow:auto;padding:16px}
+.file-preview-stage>p{margin-bottom:12px;color:var(--app-text-secondary)}
+.file-preview-text{font:13px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.file-preview-text mark{background:var(--app-selection);color:inherit}
 .folder-card{min-height:360px;max-height:min(560px,calc(100vh - 28px))}
 #folderGo{border:1px solid var(--app-border-default);background:var(--app-fog);color:var(--app-text)}
 .dictation-control{border:0}

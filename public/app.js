@@ -1,5 +1,5 @@
 import { DEFAULT_TURN_PAGE_SIZE, applyComposerSuggestion, createLatestRequestGate, createTurnWindow, filterAppModels, getComposerAutocomplete, resolveComposerPlaceholder, selectModelState } from './ui-core.js';
-import { agentMessageText, localDownloadUrl, renderAssistantMarkdown, renderItemImages } from './rendering.js';
+import { agentMessageText, localDownloadUrl, renderAssistantMarkdown, renderFileMarkdown, renderItemImages } from './rendering.js';
 import { codexIcon, hydrateCodexIcons } from './codex-icons.js';
 import { codexInterfaceMark } from './codex-brand.js';
 import { createDomI18n, createI18n } from './i18n.js';
@@ -737,6 +737,82 @@ function setSidePanelOpen(open,reset=true){const panel=$('#sidePanel'),trigger=$
 function setSummaryPanelOpen(open){const panel=$('#summaryPanel'),trigger=$('#toggleSummaryPanel');if(open){setMobileSidebarOpen(false);setSidePanelOpen(false,false);summaryPanelReturnFocus=document.activeElement instanceof HTMLElement?document.activeElement:trigger;panel.hidden=false;document.body.classList.add('summary-panel-open');trigger.setAttribute('aria-pressed','true');trigger.setAttribute('aria-expanded','true');syncSummaryPanel();focusPanel(panel,$('#closeSummaryPanel'))}else{panel.hidden=true;document.body.classList.remove('summary-panel-open');trigger.setAttribute('aria-pressed','false');trigger.setAttribute('aria-expanded','false');restorePanelFocus(panel,summaryPanelReturnFocus);summaryPanelReturnFocus=null}}
 function closeImageViewer(){const dialog=$('#imageViewer');if(dialog.open)dialog.close()}
 function openImageViewer(source,title='Image',path=''){const dialog=$('#imageViewer'),image=$('#imageViewerImage');imageViewerReturnFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;$('#imageViewerTitle').textContent=title||'Image';$('#imageViewerPath').textContent=path||title||'';$('#imageViewerError').hidden=true;image.hidden=false;image.alt=title||'';image.src=source;$('#imageViewerOriginal').href=source;if(!dialog.open)dialog.showModal();requestAnimationFrame(()=>$('#closeImageViewer').focus())}
+const MAX_FILE_PREVIEW_BYTES=512*1024;
+let filePreviewRequest;
+async function readFilePreview(response){
+  const reader=response.body.getReader(),decoder=new TextDecoder();
+  let bytes=0,text='';
+  while(true){
+    const {value,done}=await reader.read();
+    if(done)return {text:text+decoder.decode(),truncated:false};
+    const remaining=MAX_FILE_PREVIEW_BYTES-bytes;
+    if(value.byteLength>remaining){
+      text+=decoder.decode(value.subarray(0,remaining));
+      await reader.cancel();
+      return {text,truncated:true};
+    }
+    bytes+=value.byteLength;
+    text+=decoder.decode(value,{stream:true});
+  }
+}
+function showFilePreviewText(container,text,lineStart,lineEnd){
+  const pre=document.createElement('pre');
+  pre.className='file-preview-text';
+  container.replaceChildren(pre);
+  const lines=lineStart?text.split('\n'):null;
+  if(!lines||lineStart>lines.length){pre.textContent=text;return}
+  const end=Math.max(lineStart,lineEnd||0),mark=document.createElement('mark');
+  mark.textContent=lines.slice(lineStart-1,end).join('\n');
+  const prefix=lineStart>1?lines.slice(0,lineStart-1).join('\n')+'\n':'';
+  const suffix=end<lines.length?'\n'+lines.slice(end).join('\n'):'';
+  pre.append(prefix,mark,suffix);
+  mark.scrollIntoView({block:'center'});
+}
+async function openFilePreview(link){
+  const url=URL.canParse(link.dataset.filePreview,location.origin)?new URL(link.dataset.filePreview,location.origin):null;
+  if(!url)return;
+  if(url.origin!==location.origin||url.pathname!=='/api/files/download')return;
+  const dialog=$('#filePreview'),status=$('#filePreviewStatus'),content=$('#filePreviewContent');
+  const path=link.dataset.fileReference||link.dataset.fileDownload||'';
+  const filename=link.getAttribute('download')||path.split(/[\\/]/).at(-1)||t('File preview');
+  const lineStart=Number(link.dataset.fileLineStart)||null,lineEnd=Number(link.dataset.fileLineEnd)||null;
+  filePreviewRequest?.abort();
+  const request=new AbortController();
+  filePreviewRequest=request;
+  $('#filePreviewTitle').textContent=filename;
+  $('#filePreviewPath').textContent=path;
+  const download=$('#filePreviewDownload');
+  download.href=url.href;
+  download.download=filename;
+  content.className='';
+  content.replaceChildren();
+  status.hidden=false;
+  status.textContent=t('Loading preview…');
+  if(!dialog.open)dialog.showModal();
+  dialog.querySelector('.file-preview-stage').scrollTop=0;
+  try{
+    const response=await fetch(url,{signal:request.signal,cache:'no-store'});
+    if(!response.ok)throw new Error('Preview unavailable');
+    const {text,truncated}=await readFilePreview(response);
+    if(request.signal.aborted)return;
+    status.hidden=!truncated&&Boolean(text);
+    status.textContent=t(truncated?'Showing the first 512 KiB. Download for the full file.':'This file is empty');
+    if(link.hasAttribute('data-file-markdown')&&!lineStart){
+      content.className='message-text';
+      content.innerHTML=renderFileMarkdown(text);
+      for(const anchor of content.querySelectorAll('a[href]')){
+        anchor.target='_blank';
+        anchor.rel='noopener noreferrer';
+      }
+    }else showFilePreviewText(content,text,lineStart,lineEnd);
+  }catch{
+    if(request.signal.aborted)return;
+    status.hidden=false;
+    status.textContent=t('File preview could not be loaded');
+  }
+}
+$('#filePreview').addEventListener('click',event=>{if(event.target===event.currentTarget)event.currentTarget.close()});
+$('#filePreview').addEventListener('close',()=>{if(!$('#filePreview').open)filePreviewRequest?.abort()});
 function currentTerminalCwd(){const path=state.active?.cwd||localStorage.getItem('codex-webui-project')||state.config.defaultCwd||$('#projectPath').textContent||'.';return path.startsWith('~')?state.config.home+path.slice(1):path}
 function terminalIsVisible(terminalState){const host=$(`#${terminalState.hostId}`),panel=$(`#${terminalState.panelId}`);return host&&!host.hidden&&panel&&!panel.hidden}
 function fitTerminal(terminalState){const host=$(`#${terminalState.hostId}`);if(!terminalState.fit||!terminalIsVisible(terminalState)||host.clientWidth<1||host.clientHeight<1)return;try{terminalState.fit.fit()}catch{}}
@@ -784,7 +860,30 @@ document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible')scheduleAccountUsageRefresh();
 });
 refreshLocalizedRuntime();
-$('#toggleSidePanel').onclick=()=>setSidePanelOpen($('#sidePanel').hidden);$('#toggleBottomPanel').onclick=()=>setBottomPanelOpen($('#bottomPanel').hidden);$('#closeBottomPanel').onclick=()=>setBottomPanelOpen(false);$('#closeSidePanel').onclick=()=>setSidePanelOpen(false);$('#closeSummaryPanel').onclick=()=>setSummaryPanelOpen(false);document.addEventListener('click',e=>{const target=e.target instanceof Element?e.target:null,image=target?.closest('[data-image-src]');if(image){e.preventDefault();openImageViewer(image.dataset.imageSrc,image.dataset.imageTitle||image.querySelector('img')?.alt||'Image',image.dataset.imagePath||'');return}if(target?.closest('a[data-file-download]'))return;const citation=target?.closest('a[data-file-reference]');if(!citation)return;e.preventDefault();dispatchEvent(new CustomEvent('codex-webui:file-reference',{detail:{path:citation.dataset.fileReference,lineStart:Number(citation.dataset.fileLineStart)||null,lineEnd:Number(citation.dataset.fileLineEnd)||null}}))});document.addEventListener('click',e=>{const path=e.composedPath();if(!path.includes($('#modelPicker')))closeModelMenu();if(!path.includes($('#permissionPicker')))closePermissionMenu();if(!path.includes($('#accountMenu'))&&!path.includes($('#accountButton')))toggleAccountMenu(false);if(!path.includes($('#sidebarSearchPanel'))&&!path.includes($('#sidebarSearchButton')))setSidebarSearchOpen(false);if(!path.includes($('#sidebarHelpMenu'))&&!path.includes($('#sidebarHelpButton')))setSidebarHelpOpen(false)});document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;scheduleThreadListRefresh(0);scheduleActiveThreadSync(0)});addEventListener('keydown',e=>{if(e.target instanceof Element&&e.target.closest('.terminal-host'))return;if(e.key==='Escape'){if($('#imageViewer').open){e.preventDefault();closeImageViewer();return}if($('#folderDialog').open||$('#fullAccessDialog').open)return;if(e.defaultPrevented)return;if(!$('#sidebarSearchPanel').hidden){e.preventDefault();setSidebarSearchOpen(false);return}if(!$('#sidebarHelpMenu').hidden){e.preventDefault();setSidebarHelpOpen(false);return}if($('#settingsDialog').open){e.preventDefault();closeSettings();return}if(document.body.classList.contains('mobile-sidebar-open')){e.preventDefault();setMobileSidebarOpen(false);return}closeModelMenu();closePermissionMenu();toggleAccountMenu(false);if(document.body.classList.contains('side-panel-open'))setSidePanelOpen(false);else if(document.body.classList.contains('summary-panel-open'))setSummaryPanelOpen(false)}if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();startNewTask()}if((e.metaKey||e.ctrlKey)&&e.key==='j'){e.preventDefault();$('#toggleBottomPanel').click()}});addEventListener('resize',()=>{syncOverlayPanelMode();for(const terminalState of Object.values(terminalStates))requestAnimationFrame(()=>fitTerminal(terminalState))});
+$('#toggleSidePanel').onclick=()=>setSidePanelOpen($('#sidePanel').hidden);$('#toggleBottomPanel').onclick=()=>setBottomPanelOpen($('#bottomPanel').hidden);$('#closeBottomPanel').onclick=()=>setBottomPanelOpen(false);$('#closeSidePanel').onclick=()=>setSidePanelOpen(false);$('#closeSummaryPanel').onclick=()=>setSummaryPanelOpen(false);document.addEventListener('click',event=>{
+  const target=event.target instanceof Element?event.target:null;
+  const image=target?.closest('[data-image-src]');
+  if(image){
+    event.preventDefault();
+    openImageViewer(image.dataset.imageSrc,image.dataset.imageTitle||image.querySelector('img')?.alt||'Image',image.dataset.imagePath||'');
+    return;
+  }
+  const citation=target?.closest('a[data-file-reference]');
+  const preview=target?.closest('a[data-file-preview]');
+  if(preview){
+    event.preventDefault();
+    void openFilePreview(preview);
+  }
+  if(citation){
+    event.preventDefault();
+    dispatchEvent(new CustomEvent('codex-webui:file-reference',{detail:{
+      path:citation.dataset.fileReference,
+      lineStart:Number(citation.dataset.fileLineStart)||null,
+      lineEnd:Number(citation.dataset.fileLineEnd)||null,
+    }}));
+  }
+});
+document.addEventListener('click',e=>{const path=e.composedPath();if(!path.includes($('#modelPicker')))closeModelMenu();if(!path.includes($('#permissionPicker')))closePermissionMenu();if(!path.includes($('#accountMenu'))&&!path.includes($('#accountButton')))toggleAccountMenu(false);if(!path.includes($('#sidebarSearchPanel'))&&!path.includes($('#sidebarSearchButton')))setSidebarSearchOpen(false);if(!path.includes($('#sidebarHelpMenu'))&&!path.includes($('#sidebarHelpButton')))setSidebarHelpOpen(false)});document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;scheduleThreadListRefresh(0);scheduleActiveThreadSync(0)});addEventListener('keydown',e=>{if($('#filePreview').open||e.target instanceof Element&&e.target.closest('.terminal-host'))return;if(e.key==='Escape'){if($('#imageViewer').open){e.preventDefault();closeImageViewer();return}if($('#folderDialog').open||$('#fullAccessDialog').open)return;if(e.defaultPrevented)return;if(!$('#sidebarSearchPanel').hidden){e.preventDefault();setSidebarSearchOpen(false);return}if(!$('#sidebarHelpMenu').hidden){e.preventDefault();setSidebarHelpOpen(false);return}if($('#settingsDialog').open){e.preventDefault();closeSettings();return}if(document.body.classList.contains('mobile-sidebar-open')){e.preventDefault();setMobileSidebarOpen(false);return}closeModelMenu();closePermissionMenu();toggleAccountMenu(false);if(document.body.classList.contains('side-panel-open'))setSidePanelOpen(false);else if(document.body.classList.contains('summary-panel-open'))setSummaryPanelOpen(false)}if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();startNewTask()}if((e.metaKey||e.ctrlKey)&&e.key==='j'){e.preventDefault();$('#toggleBottomPanel').click()}});addEventListener('resize',()=>{syncOverlayPanelMode();for(const terminalState of Object.values(terminalStates))requestAnimationFrame(()=>fitTerminal(terminalState))});
 globalThis.__codexWebuiDebug={notify:onNotification,request:onServerRequest,state,browserState,navigateBrowser,renderChanges,renderAccount,renderHeader,refreshComposerPlaceholder,setProjectless,openImageViewer,openThread,loadInitial,startNewTask,openSettings,closeSettings,settingsRoutePage,selectedPermission,permissionThreadPolicy,permissionTurnPolicy,setPermissionMode,setPermissionProfiles,setPermissionVisibility,renderPermissionMenu,filterAppModels,renderModels,syncTurnSnapshot,recordTurnReview,scrollOpenedThreadToBottom};
 async function boot(){const savedProject=localStorage.getItem('codex-webui-project');syncPermissionControl();try{state.config=await fetch('/api/config').then(r=>r.json())}catch{}if(state.config.projectless||savedProject==='~')setProjectless();else setWorkspace(savedProject||state.config.defaultCwd||'.');refreshComposerPlaceholder();const initialSettingsPage=settingsRoutePage();if(initialSettingsPage)showSettings(initialSettingsPage,{updateRoute:false});connect()}
 boot();

@@ -105,6 +105,9 @@ result.citationClick=await page.evaluate(()=>new Promise(resolve=>{
   addEventListener('codex-webui:file-reference',event=>resolve({detail:event.detail,hash:location.hash}),{once:true});
   document.querySelector('.file-citation').click();
 }));
+await page.locator('#filePreview').waitFor();
+await page.keyboard.press('Escape');
+await page.locator('#filePreview').waitFor({state:'hidden'});
 await page.click('.activity-group:not(.single) .activity-summary');
 result.groupExpansion=await page.evaluate(()=>({
   itemsVisible:getComputedStyle(document.querySelector('.activity-group:not(.single) .activity-items')).display!=='none',

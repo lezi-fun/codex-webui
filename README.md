@@ -81,6 +81,8 @@ The default bind address is localhost. Use the folder button in the composer or 
 
 Use **Attach files** or paste an image into the composer to upload files up to 25 MiB each. WebUI stores them in its local `tmp/` directory and adds their paths to the draft. Uploaded files remain there until removed.
 
+Click a Markdown, text, log, or image link in a chat to preview it. Text previews show up to 512 KiB and include a link to download the complete file.
+
 For ChatGPT accounts that expose quota data, the sidebar shows the remaining five-hour and weekly allowance. A spinner marks sessions that are actively working. On touch devices, use the header toggle to open the sidebar.
 
 ### LAN password login
