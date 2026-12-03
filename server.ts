@@ -691,10 +691,13 @@ const server = createServer(async (req, res) => {
   }
   if (url.pathname === "/api/folders") {
     try {
-      const path = resolveBrowsePath(url.searchParams.get("path") || "~", browseRoots, homeDir);
+      const workspaceRoot = url.searchParams.get("workspaceRoot");
+      const roots = workspaceRoot ? [resolveBrowsePath(workspaceRoot, [...browseRoots, defaultCwd], homeDir)] : browseRoots;
+      const path = resolveBrowsePath(url.searchParams.get("path") || workspaceRoot || "~", roots, homeDir);
       if (!isDirectory(path)) throw new Error("Directory not found");
+      const listing = listFolders(path, roots, { includeFiles: Boolean(workspaceRoot) });
       res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-      res.end(JSON.stringify(listFolders(path, browseRoots)));
+      res.end(JSON.stringify(listing));
     } catch (error) {
       res.writeHead(400, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
       res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));

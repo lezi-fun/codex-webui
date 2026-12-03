@@ -19,16 +19,17 @@ export function resolveBrowsePath(input = "~", allowedRoots = [homedir()], home 
   return expanded;
 }
 
-export function listFolders(input, allowedRoots = [resolve(input)]) {
+export function listFolders(input, allowedRoots = [resolve(input)], { includeFiles = false } = {}) {
   const path = resolveBrowsePath(input, allowedRoots);
   const roots = allowedRoots.map((root) => resolve(root));
-  const folders = readdirSync(path, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
-    .map((entry) => ({ name: entry.name, path: resolve(path, entry.name) }))
+  const entries = readdirSync(path, { withFileTypes: true })
+    .filter((entry) => !entry.name.startsWith("."))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  const toRow = (entry) => ({ name: entry.name, path: resolve(path, entry.name) });
+  const folders = entries.filter((entry) => entry.isDirectory()).map(toRow);
   const candidate = resolve(path, "..");
   const parent = candidate !== path && roots.some((root) => inside(candidate, root)) ? candidate : null;
-  return { path, parent, folders };
+  return { path, parent, folders, ...(includeFiles && { files: entries.filter((entry) => entry.isFile()).map(toRow) }) };
 }
 
 export function defaultBrowseRoots(home = homedir()) {

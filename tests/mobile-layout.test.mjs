@@ -48,15 +48,15 @@ await narrow.click('#toggleSidePanel');
 await narrow.waitForFunction(()=>document.activeElement?.id==='closeSidePanel');
 const sideFocus=await narrow.evaluate(()=>({activeId:document.activeElement?.id,conversationInert:document.querySelector('.conversation-shell').inert}));
 await narrow.click('[data-side-panel-action="files"]');
-await narrow.waitForFunction(()=>document.querySelector('#utilityPanelTitle').textContent==='Files');
-await narrow.click('#utilityPanelAction');
-await narrow.waitForSelector('#folderDialog[open]');
+await narrow.locator('#filesPanel').waitFor();
+const filesPanel=await narrow.evaluate(()=>({
+  sideOpen:document.body.classList.contains('side-panel-open'),
+  folderDialogOpen:document.querySelector('#folderDialog').open,
+  tab:document.querySelector('#utilityTab').textContent.trim(),
+}));
 await narrow.keyboard.press('Escape');
-await narrow.waitForFunction(()=>!document.querySelector('#folderDialog').open);
-const dialogEscape=await narrow.evaluate(()=>({sideOpen:document.body.classList.contains('side-panel-open'),activeId:document.activeElement?.id}));
-await narrow.click('#closeSidePanel');
 await narrow.waitForFunction(()=>document.activeElement?.id==='toggleSidePanel');
 const sideRestore=await narrow.evaluate(()=>({activeId:document.activeElement?.id,conversationInert:document.querySelector('.conversation-shell').inert}));
-console.log(JSON.stringify({narrow:{bottom,bottomLauncher,terminal,summaryFocus,summaryRestore,sideFocus,dialogEscape,sideRestore}},null,2));
+console.log(JSON.stringify({narrow:{bottom,bottomLauncher,terminal,summaryFocus,summaryRestore,sideFocus,filesPanel,sideRestore}},null,2));
 await browser.close();
-if(result.viewport.scrollWidth>591||result.main.x!==0||result.main.width<140||result.closedSummary.display!=='none'||result.closedSidePanel.display!=='none'||result.openSummary.width!==591||result.openSidePanel.width!==591||result.openSidebar.x>0.5||result.openSidebar.width<85||result.sidebarVisibility.position!=='fixed'||result.sidebarVisibility.display==='none'||result.sidebarVisibility.visibility!=='visible'||result.sidebarVisibility.opacity==='0'||!result.sidebarVisibility.topElement||result.sidebarRows<1||result.sidebarVisibleAfterSelection||bottom.scrollWidth>320||bottom.panelWidth<220||bottom.title!=='New tab'||bottom.utilityVisible||bottomLauncher.title!=='New tab'||!bottomLauncher.visible||!bottomLauncher.buttonsInside||terminal.title!=='Terminal'||terminal.utilityVisible||!terminal.visible||terminal.connected!=='true'||!terminal.xterm||summaryFocus.activeId!=='closeSummaryPanel'||!summaryFocus.conversationInert||summaryRestore.activeId!=='toggleSummaryPanel'||summaryRestore.conversationInert||sideFocus.activeId!=='closeSidePanel'||!sideFocus.conversationInert||!dialogEscape.sideOpen||sideRestore.activeId!=='toggleSidePanel'||sideRestore.conversationInert)process.exit(1);
+if(result.viewport.scrollWidth>591||result.main.x!==0||result.main.width<140||result.closedSummary.display!=='none'||result.closedSidePanel.display!=='none'||result.openSummary.width!==591||result.openSidePanel.width!==591||result.openSidebar.x>0.5||result.openSidebar.width<85||result.sidebarVisibility.position!=='fixed'||result.sidebarVisibility.display==='none'||result.sidebarVisibility.visibility!=='visible'||result.sidebarVisibility.opacity==='0'||!result.sidebarVisibility.topElement||result.sidebarRows<1||result.sidebarVisibleAfterSelection||bottom.scrollWidth>320||bottom.panelWidth<220||bottom.title!=='New tab'||bottom.utilityVisible||bottomLauncher.title!=='New tab'||!bottomLauncher.visible||!bottomLauncher.buttonsInside||terminal.title!=='Terminal'||terminal.utilityVisible||!terminal.visible||terminal.connected!=='true'||!terminal.xterm||summaryFocus.activeId!=='closeSummaryPanel'||!summaryFocus.conversationInert||summaryRestore.activeId!=='toggleSummaryPanel'||summaryRestore.conversationInert||sideFocus.activeId!=='closeSidePanel'||!sideFocus.conversationInert||!filesPanel.sideOpen||filesPanel.folderDialogOpen||filesPanel.tab!=='Files'||sideRestore.activeId!=='toggleSidePanel'||sideRestore.conversationInert)process.exit(1);
