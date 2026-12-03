@@ -172,8 +172,6 @@ if(type.inlineCode.fontSize!=='11.96px'||type.inlineCode.paddingLeft!=='6px'||ty
 if(type.blockquote.marginBottom!=='8px'||type.blockquote.paddingLeft!=='24px'||type.blockquote.paddingTop!=='8px'||type.blockquote.lineHeight!=='24px')throw new Error(`Unexpected blockquote rhythm: ${JSON.stringify(type.blockquote)}`);
 if(type.hr.marginTop!=='28px'||type.hr.marginBottom!=='28px'||type.pre.marginTop!=='14px'||type.pre.marginBottom!=='14px')throw new Error(`Unexpected block spacing: ${JSON.stringify({hr:type.hr,pre:type.pre})}`);
 await page.setViewportSize({width:390,height:844});
-await page.evaluate(()=>document.querySelector('#sidebar')?.classList.remove('mobile-open'));
-await page.waitForTimeout(250);
 result.mobileCitation=await page.evaluate(()=>{const citation=document.querySelector('.file-citation')?.getBoundingClientRect(),timeline=document.querySelector('.native-turn-timeline')?.getBoundingClientRect();return{innerWidth,scrollWidth:document.documentElement.scrollWidth,citationRight:citation?.right||0,timelineLeft:timeline?.left||0,timelineRight:timeline?.right||0}});
 if(result.mobileCitation.scrollWidth>result.mobileCitation.innerWidth||result.mobileCitation.citationRight>result.mobileCitation.innerWidth+.5||result.mobileCitation.timelineLeft<0||result.mobileCitation.timelineRight>result.mobileCitation.innerWidth+.5)throw new Error(`Conversation overflows the mobile viewport: ${JSON.stringify(result.mobileCitation)}`);
 await page.screenshot({path:'/tmp/codex-webui-conversation-native-mobile.png',fullPage:false});

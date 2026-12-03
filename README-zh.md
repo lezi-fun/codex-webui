@@ -79,6 +79,8 @@ http://127.0.0.1:8899
 
 默认只监听 localhost。点击 Composer 或侧栏中的文件夹按钮，即可选择 Codex 的工作目录。
 
+[File uploads, account usage, and the mobile sidebar](./README.md#quick-start)
+
 ### 局域网密码
 
 未配置认证变量时，可以直接监听局域网：

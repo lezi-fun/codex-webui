@@ -1,6 +1,6 @@
 import { createServer } from 'node:net';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium } from 'playwright';
 import { launchOptions } from './browser-runtime.mjs';
@@ -15,6 +15,7 @@ const body='downloaded from the Codex conversation\n';
 writeFileSync(fixture,body);
 const server=Bun.spawn(['bun','run','server.ts'],{cwd:root,env:{...process.env,HOST:'127.0.0.1',PORT:String(port)},stdout:'ignore',stderr:'ignore'});
 let browser;
+let uploadedDirectory;
 
 try{
   for(let attempt=0;attempt<80;attempt++){
@@ -29,6 +30,15 @@ try{
   if(direct.headers.get('cache-control')!=='no-store'||direct.headers.get('x-content-type-options')!=='nosniff')throw new Error('File endpoint security headers are incomplete');
   const denied=await fetch(`${base}/api/files/download?path=${encodeURIComponent('/etc/hosts')}`);
   if(denied.status!==404)throw new Error(`Outside files must be rejected, got ${denied.status}`);
+
+  const uploadHeaders={'content-type':'application/octet-stream'};
+  const upload=await fetch(`${base}/api/files/upload?name=..%2Fattachment.txt`,{method:'POST',headers:uploadHeaders,body});
+  if(upload.status!==201)throw new Error(`File upload failed with status ${upload.status}`);
+  const {path:uploadedPath}=await upload.json();
+  uploadedDirectory=dirname(uploadedPath);
+  if(dirname(uploadedDirectory)!==join(root,'tmp')||basename(uploadedPath)!=='attachment.txt'||readFileSync(uploadedPath,'utf8')!==body)throw new Error('Upload did not save the fixture under the local tmp directory');
+  const rejectedUpload=await fetch(`${base}/api/files/upload?name=..%2F..`,{method:'POST',headers:uploadHeaders,body});
+  if(rejectedUpload.status!==400)throw new Error('Upload accepted an invalid basename');
 
   browser=await chromium.launch(launchOptions());
   const page=await browser.newPage({acceptDownloads:true,viewport:{width:1000,height:720}});
@@ -51,6 +61,7 @@ try{
   if(download.suggestedFilename()!=="agent's result.txt"||!downloadedPath||readFileSync(downloadedPath,'utf8')!==body)throw new Error(`Browser download was incorrect: ${download.suggestedFilename()}`);
   console.log(JSON.stringify({endpoint:'ok',attributes,suggestedFilename:download.suggestedFilename(),content:'ok'},null,2));
 }finally{
+  if(uploadedDirectory&&dirname(uploadedDirectory)===join(root,'tmp'))rmSync(uploadedDirectory,{recursive:true,force:true});
   await browser?.close();
   server.kill();
   await server.exited;
