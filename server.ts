@@ -1,5 +1,6 @@
 import { createReadStream, existsSync, readFileSync } from "node:fs";
-import { join, relative, resolve, extname } from "node:path";
+import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { join, relative, resolve, extname, basename } from "node:path";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { networkInterfaces, tmpdir } from "node:os";
@@ -548,6 +549,50 @@ const server = createServer(async (req, res) => {
     }
     return;
   }
+  if (url.pathname === "/api/files/upload") {
+    const reply = (status: number, payload: object) => {
+      res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", allow: "POST" });
+      res.end(JSON.stringify(payload));
+    };
+    if (req.method !== "POST") return reply(405, { error: "Method not allowed" });
+    if (req.headers["content-type"] !== "application/octet-stream") {
+      return reply(415, { error: "Expected a binary file upload" });
+    }
+    const maxBytes = 25 * 1024 * 1024;
+    const name = basename((url.searchParams.get("name") || "").replaceAll("\\", "/"))
+      .replace(/[\u0000-\u001f\u007f]/g, "_");
+    if (!name || name === "." || name === ".." || Buffer.byteLength(name) > 255) {
+      return reply(400, { error: "Invalid file name" });
+    }
+    if (Number(req.headers["content-length"]) > maxBytes) {
+      req.resume();
+      return reply(413, { error: "Files must be 25 MB or smaller" });
+    }
+    let directory: string | undefined;
+    try {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+        size += chunk.length;
+        if (size > maxBytes) {
+          req.resume();
+          return reply(413, { error: "Files must be 25 MB or smaller" });
+        }
+        chunks.push(chunk);
+      }
+      const root = join(appRoot, "tmp");
+      await mkdir(root, { recursive: true, mode: 0o700 });
+      if (!(await lstat(root)).isDirectory()) throw new Error("Upload directory is unavailable");
+      directory = await mkdtemp(join(root, "attachment-"));
+      const path = join(directory, name);
+      await writeFile(path, Buffer.concat(chunks, size), { flag: "wx", mode: 0o600 });
+      reply(201, { path });
+    } catch {
+      if (directory) await rm(directory, { recursive: true, force: true }).catch(() => {});
+      reply(500, { error: "Could not save the attachment" });
+    }
+    return;
+  }
   if (url.pathname === "/api/files/download") {
     if (req.method !== "GET") {
       res.writeHead(405, { "content-type": "application/json; charset=utf-8", allow: "GET", "cache-control": "no-store" });
@@ -646,10 +691,13 @@ const server = createServer(async (req, res) => {
   }
   if (url.pathname === "/api/folders") {
     try {
-      const path = resolveBrowsePath(url.searchParams.get("path") || "~", browseRoots, homeDir);
+      const workspaceRoot = url.searchParams.get("workspaceRoot");
+      const roots = workspaceRoot ? [resolveBrowsePath(workspaceRoot, [...browseRoots, defaultCwd], homeDir)] : browseRoots;
+      const path = resolveBrowsePath(url.searchParams.get("path") || workspaceRoot || "~", roots, homeDir);
       if (!isDirectory(path)) throw new Error("Directory not found");
+      const listing = listFolders(path, roots, { includeFiles: Boolean(workspaceRoot) });
       res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-      res.end(JSON.stringify(listFolders(path, browseRoots)));
+      res.end(JSON.stringify(listing));
     } catch (error) {
       res.writeHead(400, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
       res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
