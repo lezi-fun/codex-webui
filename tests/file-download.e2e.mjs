@@ -16,6 +16,7 @@ writeFileSync(fixture,body);
 const server=Bun.spawn(['bun','run','server.ts'],{cwd:root,env:{...process.env,HOST:'127.0.0.1',PORT:String(port)},stdout:'ignore',stderr:'ignore'});
 let browser;
 let uploadedDirectory;
+const pastedFiles=[];
 
 try{
   for(let attempt=0;attempt<80;attempt++){
@@ -44,6 +45,31 @@ try{
   const page=await browser.newPage({acceptDownloads:true,viewport:{width:1000,height:720}});
   await page.goto(base,{waitUntil:'networkidle'});
   await page.waitForFunction(()=>globalThis.__codexWebuiDebug);
+  const screenshot='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL9sAAAAASUVORK5CYII=';
+  await page.locator('#prompt').fill('Look at this screenshot');
+  const uploads=[];
+  page.on('response',response=>{
+    if(response.url().includes('/api/files/upload?'))uploads.push(response.json().then(result=>pastedFiles.push(result.path)));
+  });
+  const imagePastePrevented=await page.evaluate(screenshot=>{
+    const prompt=document.querySelector('#prompt'),clipboard=new DataTransfer();
+    const png=Uint8Array.from(atob(screenshot),byte=>byte.charCodeAt(0));
+    clipboard.items.add(new File([png],'clipboard.png',{type:'image/png'}));
+    const paste=()=>prompt.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clipboard,bubbles:true,cancelable:true}));
+    const first=paste(),second=paste();
+    return !first&&!second;
+  },screenshot);
+  if(!imagePastePrevented)throw new Error('Image-only paste should be handled by the attachment uploader');
+  await page.waitForFunction(()=>document.querySelector('#prompt').value.split('Attached file: ').length===3);
+  await Promise.all(uploads);
+  if(pastedFiles.length!==2||pastedFiles.some(path=>dirname(dirname(path))!==join(root,'tmp')||!readFileSync(path).equals(Buffer.from(screenshot,'base64'))))throw new Error('Pasted images did not upload to tmp with their original bytes');
+  if(!(await page.locator('#prompt').inputValue()).startsWith('Look at this screenshot'))throw new Error('Pasting an image replaced the draft');
+  const textPasteAllowed=await page.evaluate(()=>{
+    const clipboardData=new DataTransfer();
+    clipboardData.setData('text/plain','Plain text');
+    return document.querySelector('#prompt').dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+  });
+  if(!textPasteAllowed)throw new Error('Normal text paste should retain its default behavior');
   await page.evaluate(({fixture})=>{
     const api=globalThis.__codexWebuiDebug;
     api.state.active={id:'download-thread',cwd:'/tmp',source:'local'};
@@ -63,6 +89,9 @@ try{
 }finally{
   if(uploadedDirectory&&dirname(uploadedDirectory)===join(root,'tmp'))rmSync(uploadedDirectory,{recursive:true,force:true});
   await browser?.close();
+  for(const path of pastedFiles){
+    if(path&&dirname(dirname(path))===join(root,'tmp'))rmSync(dirname(path),{recursive:true,force:true});
+  }
   server.kill();
   await server.exited;
   rmSync(fixtureRoot,{recursive:true,force:true});

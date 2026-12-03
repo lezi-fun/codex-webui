@@ -77,6 +77,22 @@ const threadRestore=await page.evaluate(async()=>{
   return{activeId:state.active?.id,storedId:localStorage.getItem('codex-webui-active-thread'),heading:document.querySelector('#threadTitle')?.textContent?.trim(),selected:document.querySelector('.thread-item.active')?.dataset.id};
 });
 
+const workingThreads=await page.evaluate(()=>{
+  const api=globalThis.__codexWebuiDebug,{state}=api;
+  api.notify('thread/started',{thread:{id:'background-thread',name:'Background thread',cwd:state.active.cwd,status:{type:'active',activeFlags:[]}}});
+  const row=document.querySelector('.thread-item[data-id="background-thread"]');
+  const spinner=row.querySelector('.thread-working-spinner');
+  const initiallyWorking=!spinner.hidden;
+  api.notify('thread/status/changed',{threadId:'background-thread',status:{type:'active',activeFlags:['waitingOnApproval']}});
+  const hiddenWhileWaiting=spinner.hidden;
+  api.notify('turn/started',{threadId:'background-thread',turn:{id:'new-turn'}});
+  api.notify('turn/completed',{threadId:'background-thread',turn:{id:'old-turn'}});
+  const workingAfterOldCompletion=!spinner.hidden;
+  api.notify('turn/completed',{threadId:'background-thread',turn:{id:'new-turn',status:'interrupted'}});
+  return{initiallyWorking,hiddenWhileWaiting,workingAfterOldCompletion,hiddenOnStop:spinner.hidden};
+});
+if(Object.values(workingThreads).some(value=>!value))throw new Error(`Background thread activity did not follow live events: ${JSON.stringify(workingThreads)}`);
+
 const sidebar=await page.evaluate(()=>{
   const node=document.querySelector('#sidebar'),rect=node.getBoundingClientRect();
   return{visible:rect.width>0,x:rect.x,position:getComputedStyle(node).position,inert:node.inert,toggle:document.querySelector('#toggleSidebar').getClientRects().length>0,backdrop:document.querySelector('#sidebarBackdrop').getClientRects().length>0};

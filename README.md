@@ -79,9 +79,9 @@ http://127.0.0.1:8899
 
 The default bind address is localhost. Use the folder button in the composer or sidebar to select the project Codex should work in.
 
-Use **Attach files** to upload files up to 25 MiB each. WebUI stores them in its local `tmp/` directory and adds their paths to the draft. Uploaded files remain there until removed.
+Use **Attach files** or paste an image into the composer to upload files up to 25 MiB each. WebUI stores them in its local `tmp/` directory and adds their paths to the draft. Uploaded files remain there until removed.
 
-For ChatGPT accounts that expose quota data, the sidebar shows the remaining five-hour and weekly allowance. On touch devices, use the header toggle to open the sidebar.
+For ChatGPT accounts that expose quota data, the sidebar shows the remaining five-hour and weekly allowance. A spinner marks sessions that are actively working. On touch devices, use the header toggle to open the sidebar.
 
 ### LAN password login
 
