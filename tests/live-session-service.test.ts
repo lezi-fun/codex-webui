@@ -65,6 +65,26 @@ describe("Desktop-style live session reader", () => {
     } finally { rmSync(directory, { recursive: true, force: true }); }
   });
 
+  test("stops exposing an interrupted turn", () => {
+    const input = [
+      line("event_msg", { type: "task_started", turn_id: "turn-aborted", started_at: 40 }),
+      line("response_item", { type: "custom_tool_call", id: "tool-aborted", call_id: "call-aborted", name: "exec", input: 'const r=await tools.exec_command({cmd:"sleep 60"}); text(r);' }),
+      line("event_msg", { type: "turn_aborted", turn_id: "turn-aborted", reason: "interrupted", completed_at: 42 }),
+    ].join("");
+    const state = parseRollout(input);
+    expect(state.active).toBe(false);
+    expect(state.turn).toMatchObject({ id: "turn-aborted", status: "interrupted", completedAt: 42 });
+    expect(state.turn.items[0]).toMatchObject({ status: "interrupted" });
+
+    const directory = mkdtempSync(join(tmpdir(), "codex-live-session-"));
+    const path = join(directory, "rollout.jsonl");
+    const store = new LiveSessionStore();
+    try {
+      writeFileSync(path, input);
+      expect(store.read(path)).toMatchObject({ active: false, turn: null });
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  });
+
   test("appends CLI steering and file edits once during incremental reads", () => {
     const directory = mkdtempSync(join(tmpdir(), "codex-live-session-"));
     const path = join(directory, "rollout.jsonl");
