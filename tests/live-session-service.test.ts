@@ -65,6 +65,26 @@ describe("Desktop-style live session reader", () => {
     } finally { rmSync(directory, { recursive: true, force: true }); }
   });
 
+  test("stops exposing an interrupted turn", () => {
+    const input = [
+      line("event_msg", { type: "task_started", turn_id: "turn-aborted", started_at: 40 }),
+      line("response_item", { type: "custom_tool_call", id: "tool-aborted", call_id: "call-aborted", name: "exec", input: 'const r=await tools.exec_command({cmd:"sleep 60"}); text(r);' }),
+      line("event_msg", { type: "turn_aborted", turn_id: "turn-aborted", reason: "interrupted", completed_at: 42 }),
+    ].join("");
+    const state = parseRollout(input);
+    expect(state.active).toBe(false);
+    expect(state.turn).toMatchObject({ id: "turn-aborted", status: "interrupted", completedAt: 42 });
+    expect(state.turn.items[0]).toMatchObject({ status: "interrupted" });
+
+    const directory = mkdtempSync(join(tmpdir(), "codex-live-session-"));
+    const path = join(directory, "rollout.jsonl");
+    const store = new LiveSessionStore();
+    try {
+      writeFileSync(path, input);
+      expect(store.read(path)).toMatchObject({ active: false, turn: null });
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  });
+
   test("appends CLI steering and file edits once during incremental reads", () => {
     const directory = mkdtempSync(join(tmpdir(), "codex-live-session-"));
     const path = join(directory, "rollout.jsonl");
@@ -100,5 +120,27 @@ describe("Desktop-style live session reader", () => {
       });
       expect(store.read(path).turn.items).toHaveLength(2);
     } finally { rmSync(directory, { recursive: true, force: true }); }
+  });
+
+  test("stops exposing an interrupted turn when the abort omits its turn id", () => {
+    const input = [
+      line("event_msg", { type: "task_started", turn_id: "turn-aborted-no-id", started_at: 50 }),
+      line("response_item", { type: "custom_tool_call", id: "tool-aborted-no-id", call_id: "call-aborted-no-id", name: "exec", input: 'const r=await tools.exec_command({cmd:"sleep 60"}); text(r);' }),
+      line("event_msg", { type: "turn_aborted", reason: "interrupted", completed_at: 52 }),
+    ].join("");
+    const state = parseRollout(input);
+    expect(state.active).toBe(false);
+    expect(state.turn).toMatchObject({ id: "turn-aborted-no-id", status: "interrupted", completedAt: 52 });
+    expect(state.turn.items[0]).toMatchObject({ status: "interrupted" });
+  });
+
+  test("keeps the live turn when an abort names a different turn", () => {
+    const input = [
+      line("event_msg", { type: "task_started", turn_id: "turn-current", started_at: 60 }),
+      line("event_msg", { type: "turn_aborted", turn_id: "turn-previous", reason: "interrupted", completed_at: 61 }),
+    ].join("");
+    const state = parseRollout(input);
+    expect(state.active).toBe(true);
+    expect(state.turn).toMatchObject({ id: "turn-current", status: "inProgress" });
   });
 });
