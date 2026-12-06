@@ -12,6 +12,12 @@ describe("folder browser", () => {
     mkdirSync(join(root, ".secret"));
     writeFileSync(join(root, "file.txt"), "x");
     expect(listFolders(root).folders.map((item) => item.name)).toEqual(["Alpha", "zeta"]);
+    expect(listFolders(root)).not.toHaveProperty("files");
+    writeFileSync(join(root, ".private"), "x");
+    symlinkSync(join(root, "file.txt"), join(root, "file-link"));
+    expect(listFolders(root, [root], { includeFiles: true }).files).toEqual([
+      { name: "file.txt", path: join(root, "file.txt") },
+    ]);
   });
 
   test("allows browsing only under configured roots", () => {

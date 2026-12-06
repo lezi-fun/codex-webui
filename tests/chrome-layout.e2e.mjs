@@ -14,6 +14,10 @@ const initial=await page.evaluate(()=>{
   const main=document.querySelector('.conversation-shell');
   const sidePanel=document.querySelector('#sidePanel');
   const root=getComputedStyle(document.documentElement);
+  const product=topbar.querySelector('.window-brand #productModeButton');
+  const search=topbar.querySelector('.window-brand #sidebarSearchButton');
+  const controls=[product,search].map(node=>node?.getBoundingClientRect());
+  const headingRect=topbar.querySelector('.thread-heading').getBoundingClientRect();
   return {
     topbarHeight:topbar?.getBoundingClientRect().height,
     hasBottomPanelButton:Boolean(document.querySelector('#toggleBottomPanel')),
@@ -25,8 +29,10 @@ const initial=await page.evaluate(()=>{
     sidePanelPressed:document.querySelector('#toggleSidePanel')?.getAttribute('aria-pressed'),
     sidePanelWidth:sidePanel?.getBoundingClientRect().width??null,
     sidePanelHidden:sidePanel?.hidden??null,
-    appIconReferences:[...document.querySelectorAll('.window-brand img,.empty-state img,.assistant-mark img')].map(node=>node.getAttribute('src')).filter(Boolean),
-    knotCount:document.querySelectorAll('[data-codex-interface-mark]').length,
+    brandImageRemoved:!topbar.querySelector('.window-brand img'),
+    controlsAligned:controls.every(rect=>rect?.width>0&&rect.right<=headingRect.left
+      &&Math.abs((rect.top+rect.bottom)-(headingRect.top+headingRect.bottom))<2),
+    appIconReferences:[...document.querySelectorAll('.empty-state img,.assistant-mark img')].map(node=>node.getAttribute('src')).filter(Boolean),
     emptyHasKnot:Boolean(document.querySelector('#emptyState [data-codex-interface-mark]')),
     colors:{
       app:root.getPropertyValue('--app-main').trim(),
@@ -111,7 +117,25 @@ const bottomRestored=await page.evaluate(()=>({
 await page.click('#closeBottomPanel');
 
 console.log(JSON.stringify({initial,summary,opened,review,bottomLauncher,bottom,bottomRestored,pageErrors},null,2));
+const usagePage=await browser.newPage({locale:'en-US'});
+await usagePage.addInitScript(()=>localStorage.setItem('codex-webui-locale','en'));
+await usagePage.route('**/api/account',route=>route.fulfill({json:{type:'chatgpt',displayName:'Test account',initials:'T'}}));
+await usagePage.routeWebSocket('**/ws',socket=>{
+  socket.onMessage(raw=>{
+    const {id,method}=JSON.parse(raw);
+    const result=method==='account/rateLimits/read'?{rateLimits:{
+      primary:{windowDurationMins:300,usedPercent:71},
+      secondary:{windowDurationMins:10080,usedPercent:17},
+    }}:{data:[]};
+    socket.send(JSON.stringify({type:'rpc/result',id,result}));
+  });
+  socket.send(JSON.stringify({type:'bridge/status',status:'connected'}));
+});
+await usagePage.goto(baseUrl);
+await usagePage.locator('#sidebarUsage').waitFor({state:'visible'});
+const usage=await usagePage.locator('#sidebarUsage .sidebar-usage-value').allTextContents();
 await browser.close();
+if(JSON.stringify(usage)!==JSON.stringify(['29%','83%']))throw new Error(`Expected remaining account usage, got ${JSON.stringify(usage)}`);
 
 const expectedActions=['Review','Terminal','Browser','Files','Side task'];
 const valid=pageErrors.length===0
@@ -125,8 +149,9 @@ const valid=pageErrors.length===0
   &&initial.sidePanelPressed==='false'
   &&initial.sidePanelWidth===0
   &&initial.sidePanelHidden===true
+  &&initial.brandImageRemoved
   &&initial.appIconReferences.length===0
-  &&initial.knotCount>=2
+  &&initial.controlsAligned
   &&initial.emptyHasKnot
   &&initial.colors.app
   &&initial.colors.sidebar
