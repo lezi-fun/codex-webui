@@ -131,7 +131,7 @@ export function applyRolloutEvent(state, event) {
     state.activeCommandId = null;
     return state;
   }
-  if (event.type === "event_msg" && payload.type === "turn_aborted" && payload.turn_id === state.turn.id) {
+  if (event.type === "event_msg" && payload.type === "turn_aborted" && state.active && (!payload.turn_id || payload.turn_id === state.turn.id)) {
     state.active = false;
     state.turn.status = "interrupted";
     if (Number.isFinite(payload.completed_at)) state.turn.completedAt = payload.completed_at;
