@@ -18,67 +18,78 @@ const before=await page.evaluate(()=>({
   coarse:matchMedia('(pointer: coarse)').matches,
   mobileClass:document.documentElement.classList.contains('mobile-device'),
   sidebarX:document.querySelector('#sidebar').getBoundingClientRect().x,
+  sidebarWidth:document.querySelector('#sidebar').getBoundingClientRect().width,
   sidebarPosition:getComputedStyle(document.querySelector('#sidebar')).position,
-  sidebarShadow:getComputedStyle(document.querySelector('#sidebar')).boxShadow,
+  mainX:document.querySelector('.conversation-shell').getBoundingClientRect().x,
+  scrollWidth:document.documentElement.scrollWidth,
+  backdrop:document.querySelector('#sidebarBackdrop').getClientRects().length>0,
+  sidebarHidden:getComputedStyle(document.querySelector('#sidebar')).visibility==='hidden',
+  toggle:!!document.querySelector('#toggleSidebar'),
 }));
-await page.click('#toggleSidebar');
-await page.waitForFunction(()=>Math.abs(document.querySelector('#sidebar').getBoundingClientRect().x)<.5);
+await page.tap('#toggleSidebar');
+await page.waitForFunction(()=>Math.abs(document.querySelector('#sidebar').getBoundingClientRect().x)<0.5);
 const after=await page.evaluate(()=>{const sidebar=document.querySelector('#sidebar'),rect=sidebar.getBoundingClientRect();return{
   x:rect.x,
   right:rect.right,
   width:rect.width,
-  mobileOpen:sidebar.classList.contains('mobile-open'),
-  bodyHidden:document.body.classList.contains('sidebar-hidden'),
   position:getComputedStyle(sidebar).position,
-  shadow:getComputedStyle(sidebar).boxShadow,
+  visible:getComputedStyle(sidebar).visibility!=='hidden'&&getComputedStyle(sidebar).opacity!=='0',
   topElement:document.elementFromPoint(Math.min(rect.right-10,innerWidth-10),Math.min(rect.top+20,innerHeight-10))?.closest('#sidebar')===sidebar,
+  mainX:document.querySelector('.conversation-shell').getBoundingClientRect().x,
+  scrollWidth:document.documentElement.scrollWidth,
 }});
 await page.screenshot({path:artifact('mobile-device-sidebar.png'),fullPage:false});
 
 await page.tap('#sidebarSearchButton');
-assert.equal(await page.getAttribute('#toggleSidebar','aria-expanded'),'true');
+await page.waitForFunction(()=>document.activeElement?.id==='threadSearch');
 await page.tap('#sidebarSearchClose');
-await page.evaluate(()=>{
-  document.querySelector('.conversation-shell').addEventListener('click',()=>{
-    document.body.dataset.backgroundClicked='true';
-  });
-});
-await page.touchscreen.tap(after.right+20,100);
-assert.equal(await page.getAttribute('#toggleSidebar','aria-expanded'),'false');
-assert.equal(await page.getAttribute('body','data-background-clicked'),null);
-await page.touchscreen.tap(after.right+20,100);
-assert.equal(await page.getAttribute('body','data-background-clicked'),'true');
+await page.tap('#sidebarBackdrop',{position:{x:700,y:80}});
+await page.waitForFunction(()=>getComputedStyle(document.querySelector('#sidebar')).visibility==='hidden');
 
 await page.setViewportSize({width:390,height:844});
+await page.waitForFunction(()=>innerWidth===390);
+const narrow=await page.evaluate(()=>{const sidebar=document.querySelector('#sidebar'),rect=sidebar.getBoundingClientRect();return{
+  width:rect.width,
+  mainX:document.querySelector('.conversation-shell').getBoundingClientRect().x,
+  scrollWidth:document.documentElement.scrollWidth,
+}});
 await page.tap('#toggleSidebar');
-await page.waitForFunction(()=>Math.abs(document.querySelector('#sidebar').getBoundingClientRect().x)<.5);
 await page.screenshot({path:artifact('mobile-phone-sidebar.png'),fullPage:false});
-await page.touchscreen.tap(360,100);
-assert.equal(await page.getAttribute('#toggleSidebar','aria-expanded'),'false');
-await page.tap('#toggleSidebar');
 await page.tap('#newTask');
-assert.equal(await page.getAttribute('#toggleSidebar','aria-expanded'),'false');
-assert.equal(await page.evaluate(()=>document.activeElement.id),'prompt');
-await page.waitForSelector('#sidebar',{state:'hidden'});
+const afterNewTask=await page.evaluate(()=>{const sidebar=document.querySelector('#sidebar'),rect=sidebar.getBoundingClientRect();return{
+  width:rect.width,
+  visible:rect.width>0&&getComputedStyle(sidebar).visibility!=='hidden',
+  active:document.activeElement?.id,
+  scrollWidth:document.documentElement.scrollWidth,
+}});
 await page.screenshot({path:artifact('mobile-device-new-chat.png'),fullPage:false});
 
 const desktop=await browser.newPage({viewport:{width:1280,height:800}});
 await desktop.goto(url,{waitUntil:'networkidle'});
-await desktop.click('.conversation-shell',{position:{x:300,y:70}});
-assert.equal(await desktop.getAttribute('#toggleSidebar','aria-expanded'),'true');
+const desktopSidebar=await desktop.evaluate(()=>{const sidebar=document.querySelector('#sidebar'),rect=sidebar.getBoundingClientRect();return{
+  x:rect.x,width:rect.width,position:getComputedStyle(sidebar).position,mainX:document.querySelector('.conversation-shell').getBoundingClientRect().x,scrollWidth:document.documentElement.scrollWidth}});
 await desktop.click('#newTask');
-assert.equal(await desktop.getAttribute('#toggleSidebar','aria-expanded'),'true');
-await desktop.screenshot({path:artifact('desktop-new-chat-sidebar.png'),fullPage:false});
+const desktopAfterNewTask=await desktop.evaluate(()=>{const sidebar=document.querySelector('#sidebar'),rect=sidebar.getBoundingClientRect();return{width:rect.width,visible:rect.width>0&&getComputedStyle(sidebar).visibility!=='hidden'}});
 
 await desktop.setViewportSize({width:720,height:800});
-await desktop.waitForFunction(()=>document.querySelector('#toggleSidebar').getAttribute('aria-expanded')==='false');
-await desktop.click('#toggleSidebar');
+await desktop.waitForFunction(()=>{
+  const sidebar=document.querySelector('#sidebar').getBoundingClientRect();
+  return Math.abs(sidebar.right-document.querySelector('.conversation-shell').getBoundingClientRect().left)<1;
+});
 await desktop.mouse.click(350,100);
-assert.equal(await desktop.getAttribute('#toggleSidebar','aria-expanded'),'false');
-await desktop.click('#toggleSidebar');
+const desktopNarrow=await desktop.evaluate(()=>{const sidebar=document.querySelector('#sidebar'),rect=sidebar.getBoundingClientRect();return{
+  width:rect.width,mainX:document.querySelector('.conversation-shell').getBoundingClientRect().x,scrollWidth:document.documentElement.scrollWidth}});
 await desktop.click('#newTask');
-assert.equal(await desktop.getAttribute('#toggleSidebar','aria-expanded'),'false');
+const desktopNarrowAfterNewTask=await desktop.evaluate(()=>{const sidebar=document.querySelector('#sidebar');return{width:sidebar.getBoundingClientRect().width}});
+await desktop.screenshot({path:artifact('desktop-new-chat-sidebar.png'),fullPage:false});
 
-console.log(JSON.stringify({before,after},null,2));
+console.log(JSON.stringify({before,after,narrow,afterNewTask,desktopSidebar,desktopAfterNewTask,desktopNarrow,desktopNarrowAfterNewTask},null,2));
 await browser.close();
-if(!before.coarse||!before.mobileClass||before.sidebarPosition!=='fixed'||before.sidebarX>=0||before.sidebarShadow!=='none'||!after.mobileOpen||after.bodyHidden||Math.abs(after.x)>.5||after.width>948||after.shadow==='none'||!after.topElement)process.exit(1);
+if(!before.coarse||!before.mobileClass||before.backdrop||!before.toggle||!before.sidebarHidden||before.sidebarX>=0||before.sidebarWidth!==275||before.mainX!==0||before.scrollWidth>980
+ ||Math.abs(after.x)>0.5||after.position!=='fixed'||!after.visible||!after.topElement||after.mainX!==0||after.scrollWidth>980
+ ||narrow.scrollWidth>390||narrow.width!==275||narrow.mainX!==0
+ ||afterNewTask.visible||afterNewTask.active!=='prompt'||afterNewTask.scrollWidth>390
+ ||desktopSidebar.x!==0||desktopSidebar.width!==275||desktopSidebar.position!=='static'||desktopSidebar.mainX<274||desktopSidebar.scrollWidth>1280
+ ||!desktopAfterNewTask.visible
+ ||desktopNarrow.scrollWidth>720||desktopNarrow.width<85||desktopNarrow.mainX<desktopNarrow.width-1
+ ||desktopNarrowAfterNewTask.width<85)process.exit(1);

@@ -38,7 +38,7 @@ Codex WebUI connects directly to `codex app-server --stdio` and exposes the loca
 - Codex Desktop-style 46px header with separate Bottom Panel, Summary, and Task Side Panel controls; the Bottom Panel opens its native-style New tab launcher
 - Real Bottom Panel PTY terminal powered by xterm.js, with 256-color ANSI output, terminal resize, and interactive Vim/control-key support
 - Collapsed-by-default Summary panel matching the native Environment, Scheduled, Computer Use, Plan, Side tasks, and Sources sections; app-server data is shown when available and native-store-only sections use explicit unavailable or empty states instead of fabricated content
-- Collapsed-by-default Task Side Panel mirroring the native New tab launcher: Review opens the real diff, Files links to the restricted project picker, and its native-bridge-only Terminal, Browser, and Side task entries show an explicit availability notice instead of a simulated tool
+- Collapsed-by-default Task Side Panel mirroring the native New tab launcher: Review opens the real diff, Files opens the active chat’s project tree, with expandable folders and downloadable files, and its native-bridge-only Terminal, Browser, and Side task entries show an explicit availability notice instead of a simulated tool
 - Light and dark surfaces driven by shared Codex-style color tokens, including the monochrome transparent Codex Knot
 - Windowed long conversations instead of rendering thousands of turns at once
 - Responsive desktop and mobile layouts with full-screen Summary and Task Side Panel drawers on phones
@@ -78,6 +78,12 @@ http://127.0.0.1:8899
 ```
 
 The default bind address is localhost. Use the folder button in the composer or sidebar to select the project Codex should work in.
+
+Use **Attach files** or paste an image into the composer to upload files up to 25 MiB each. WebUI stores them in its local `tmp/` directory and adds their paths to the draft. Uploaded files remain there until removed.
+
+Click a Markdown, text, log, or image link in a chat to preview it. Text previews show up to 512 KiB and include a link to download the complete file.
+
+For ChatGPT accounts that expose quota data, the sidebar shows the remaining five-hour and weekly allowance. A spinner marks sessions that are actively working. On touch devices, use the header toggle to open the sidebar.
 
 ### LAN password login
 
