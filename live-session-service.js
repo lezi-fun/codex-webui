@@ -73,6 +73,8 @@ function newState() {
     commandCalls: new Map(),
     activeCommandId: null,
     userSequence: 0,
+    hasCompletedUserMessages: false,
+    lastLegacyUserMessage: null,
     patchSequence: 0,
     lastEventAt: null,
   };
@@ -112,6 +114,8 @@ export function applyRolloutEvent(state, event) {
     state.commandCalls.clear();
     state.activeCommandId = null;
     state.userSequence = 0;
+    state.hasCompletedUserMessages = false;
+    state.lastLegacyUserMessage = null;
     state.patchSequence = 0;
     state.turn = {
       id: payload.turn_id,
@@ -139,17 +143,37 @@ export function applyRolloutEvent(state, event) {
     state.activeCommandId = null;
     return state;
   }
-  if (event.type === "event_msg" && payload.type === "user_message") {
+  if (event.type === "event_msg" && payload.type === "item_completed" &&
+      payload.turn_id === state.turn.id && payload.item?.type === "UserMessage" && payload.item.id) {
+    const { id, content } = payload.item;
+    const item = { id, type: "userMessage", content, status: "completed" };
+    const legacy = state.lastLegacyUserMessage;
+    state.hasCompletedUserMessages = true;
+    state.lastLegacyUserMessage = null;
+    if (legacy && !state.itemIndex.has(id) && state.turn.items.at(-1)?.id === legacy.id &&
+        contentText(content).trim() === legacy.text) {
+      const index = state.itemIndex.get(legacy.id);
+      state.itemIndex.delete(legacy.id);
+      state.itemIndex.set(id, index);
+      state.turn.items[index] = item;
+    } else {
+      upsertItem(state, item);
+    }
+    return state;
+  }
+  if (event.type === "event_msg" && payload.type === "user_message" && !state.hasCompletedUserMessages) {
     state.userSequence += 1;
     const text = String(payload.message || "").trim();
     // thread/read already owns the opening prompt; rollout is needed for later CLI steering messages.
     if (state.userSequence > 1 && text) {
+      const id = `host-user-${state.turn.id}-${state.userSequence}`;
       upsertItem(state, {
-        id: `host-user-${state.turn.id}-${state.userSequence}`,
+        id,
         type: "userMessage",
         content: [{ type: "text", text }],
         status: "completed",
       });
+      state.lastLegacyUserMessage = { id, text };
     }
     return state;
   }

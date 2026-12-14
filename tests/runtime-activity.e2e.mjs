@@ -55,6 +55,12 @@ await page.evaluate(()=>{
   ]});
 });
 await page.click('[data-item-id="synced-file"]');
+const steeringOrder=await page.locator('[data-turn-id="synced-turn"] .turn-event-stream').evaluate(stream=>
+  [...stream.children].map(node=>node.querySelector('.user-message')?.textContent||
+    node.querySelector('[data-item-id]')?.dataset.itemId));
+if(steeringOrder.join('|')!=='synced-command|Steer this task from the CLI.|synced-file'){
+  throw new Error(`Steering should appear between the surrounding activity: ${steeringOrder.join('|')}`);
+}
 const syncing=await page.evaluate(()=>({
   output:document.querySelector('[data-item-id="synced-command"] + .activity-output pre')?.textContent,
   expanded:document.querySelector('[data-item-id="synced-command"]')?.getAttribute('aria-expanded'),
