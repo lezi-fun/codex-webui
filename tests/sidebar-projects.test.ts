@@ -1,0 +1,77 @@
+import { expect, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createSidebarProjects } from '../sidebar-projects.js';
+
+const project = (id: string, ...paths: string[]) => ({id, name: id, roots: paths.map(path => ({path}))});
+
+test('groups a linked worktree with its project without changing the execution directory', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'webui-projects-'));
+  const main = join(home, 'shop'), tree = join(home, 'worktrees', 'mobile', 'shop');
+  const git = (...args: string[]) => execFileSync('git', args, {cwd: home, stdio: 'ignore'});
+  try {
+    git('init', main);
+    git('-C', main, '-c', 'user.email=test@example.org', '-c', 'user.name=Test', 'commit', '--allow-empty', '-m', 'initial');
+    git('-C', main, 'worktree', 'add', '--detach', tree);
+    const service = createSidebarProjects(async () => ({data: [project('Store', main)]}));
+    const threads = [main, tree].map((cwd, id) => ({cwd, id}));
+    const grouped = await service.group(threads, home);
+    expect(grouped.map(t => t.sidebarProject.name)).toEqual(['Store', 'Store']);
+    expect(grouped.map(t => t.cwd)).toEqual([main, tree]);
+    expect(threads[1]).not.toHaveProperty('sidebarProject');
+  } finally {
+    rmSync(home, {recursive: true, force: true});
+  }
+});
+
+test('respects explicit assignments, registered worktrees, and projectless chats', async () => {
+  const tree = '/home/worktrees/mobile/shop';
+  const service = createSidebarProjects(async () => ({data: [project('Store', '/shop', '/second'), project('Mobile', tree)]}));
+  const result = await service.group([
+    {cwd: tree, projectId: 'Store'}, {cwd: tree}, {cwd: '/second'}, {cwd: '/shop', workspaceKind: 'projectless'},
+    {cwd: '/other/shop'}
+  ], '/home');
+  expect(result.map(t => t.sidebarProject?.id)).toEqual(['Store', 'Mobile', 'Store', undefined, undefined]);
+});
+
+test('matches repository-relative project roots and caches metadata across list polls', async () => {
+  let reads = 0, requests = 0;
+  const service = createSidebarProjects(async (_, {cursor}) => {
+    requests++;
+    return cursor ? {data: [project('UI', '/shop/ui')]} : {data: [project('Store', '/shop')], nextCursor: 'next'};
+  }, async path => {
+    reads++;
+    return {common: path.includes('other') ? '/different' : '/shared', folder: 'shop', subdir: path.endsWith('/ui') ? 'ui' : ''};
+  });
+  const threads = ['mobile/shop/ui', 'mobile/shop/ui', 'other/shop'].map((path, id) => ({id, cwd: '/home/worktrees/'+path}));
+  for (let i = 0; i < 2; i++) {
+    const grouped = await service.group(threads, '/home');
+    expect(grouped.map(t => t.sidebarProject?.id)).toEqual(['UI', 'UI', undefined]);
+  }
+  expect(reads).toBe(4);
+  expect(requests).toBe(2);
+  service.invalidate();
+  await service.group(threads, '/home');
+  expect(requests).toBe(4);
+});
+
+test('keeps directory grouping when the app server lacks project/list', async () => {
+  const threads = [{cwd: '/home/worktrees/topic/shop'}];
+  const service = createSidebarProjects(async () => { throw new Error('unsupported'); });
+  expect(await service.group(threads, '/home')).toEqual(threads);
+});
+
+test('uses origin for a managed checkout and keeps the last match if it is removed', async () => {
+  const home = '/home', cwd = '/home/worktrees/temp/shop';
+  const service = createSidebarProjects(async () => ({data: [project('Shop', '/shop')]}), async path =>
+    path.endsWith('deleted') ? null : {origin: 'example/shop', common: path, subdir: '', folder: 'shop'});
+  const [first] = await service.group([{id: 'one', cwd}], home);
+  expect(first.sidebarProject.id).toBe('Shop');
+  const [missing, other] = await service.group([
+    {id: 'one', cwd: cwd+'/deleted'}, {id: 'two', cwd: cwd+'/deleted'}
+  ], home);
+  expect(missing.sidebarProject.id).toBe('Shop');
+  expect(other.sidebarProject).toBeUndefined();
+});
