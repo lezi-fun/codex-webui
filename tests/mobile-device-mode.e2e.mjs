@@ -53,6 +53,29 @@ const narrow=await page.evaluate(()=>{const sidebar=document.querySelector('#sid
   mainX:document.querySelector('.conversation-shell').getBoundingClientRect().x,
   scrollWidth:document.documentElement.scrollWidth,
 }});
+await page.waitForFunction(()=>globalThis.__codexWebuiDebug);
+const attachmentPath='/tmp/attachment/'+('screenshot_20261214_131644_'.repeat(4))+'com.android.chrome.jpg';
+await page.evaluate(path=>globalThis.__codexWebuiDebug.notify('item/completed',{
+  turnId:'mobile-attachment-turn',
+  item:{
+    id:'mobile-attachment-message',
+    type:'userMessage',
+    content:[{type:'text',text:'Attached file: "'+path+'"'}],
+  },
+}),attachmentPath);
+const attachmentMessage=page.locator('.user-message').filter({hasText:attachmentPath});
+await attachmentMessage.waitFor();
+const messageLayout=await attachmentMessage.evaluate(message=>{
+  const range=document.createRange();
+  range.selectNodeContents(message);
+  const right=message.getBoundingClientRect().right;
+  const conversation=document.querySelector('#conversation');
+  return {
+    textFits:[...range.getClientRects()].every(rect=>rect.right<=right),
+    conversationFits:conversation.scrollWidth===conversation.clientWidth,
+  };
+});
+assert.deepEqual(messageLayout,{textFits:true,conversationFits:true});
 await page.tap('#toggleSidebar');
 await page.screenshot({path:artifact('mobile-phone-sidebar.png'),fullPage:false});
 await page.tap('#newTask');
