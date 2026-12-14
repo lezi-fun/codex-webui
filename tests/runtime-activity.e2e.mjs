@@ -1,3 +1,4 @@
+import { parseRollout } from '../live-session-service.js';
 import { chromium } from 'playwright';
 import { launchOptions } from './browser-runtime.mjs';
 
@@ -54,6 +55,39 @@ await page.evaluate(()=>{
   if([...rows].map(row=>row.dataset.itemId).join('|')!=='first|second'||rows[0].nextElementSibling.querySelector('pre')?.textContent!=='first')
     throw new Error('Reordered commands should keep their output');
 });
+const handoffEvents=[
+  {type:'task_started',turn_id:'handoff'},
+  {type:'user_message',message:'Start'},
+  {type:'user_message',message:'Continue'},
+  ...['first-steer','second-steer'].map(id=>({
+    type:'item_completed',turn_id:'handoff',
+    item:{type:'UserMessage',id,content:[{type:'text',text:'Continue'}]},
+  })),
+];
+const snapshots=[3,4,5].map(count=>parseRollout(handoffEvents.slice(0,count)
+  .map(payload=>JSON.stringify({type:'event_msg',payload})).join('\n')).turn);
+await page.evaluate(([legacy,completed,repeated])=>{
+  const api=globalThis.__codexWebuiDebug;
+  api.syncTurnSnapshot(legacy);
+  const oldId=legacy.items[0].id,original=api.state.items.get(oldId);
+  const bubbles=()=>document.querySelectorAll('[data-user-turn-id="handoff"]');
+  api.syncTurnSnapshot(completed);
+  if(!original||api.state.items.has(oldId)||api.state.items.get('first-steer')!==original||bubbles().length!==1)
+    throw new Error('Completing a legacy steer should reuse its bubble and retire the temporary ID');
+  api.syncTurnSnapshot(repeated);
+  api.syncTurnSnapshot(repeated);
+  if(bubbles().length!==2||bubbles()[0]!==original||bubbles()[1]!==api.state.items.get('second-steer')||
+     !original.parentElement.matches('.turn-event-stream'))
+    throw new Error('Distinct steers with identical text should stay in the stream once each');
+  const turnId='handoff-race',legacyId='host-user-handoff-race-2';
+  const item={...legacy.items[0],id:'race-steer'};
+  api.syncTurnSnapshot({...legacy,id:turnId,items:[{...item,id:legacyId}]});
+  const pending=api.state.items.get(legacyId);
+  api.notify('item/completed',{turnId,item});
+  api.syncTurnSnapshot({...completed,id:turnId,items:[{...item,legacyId}]});
+  if(api.state.items.get(item.id)!==pending||document.querySelectorAll('[data-user-turn-id="handoff-race"]').length!==1)
+    throw new Error('An intervening completion notification should not leave a duplicate bubble');
+},snapshots);
 const running=await page.evaluate(()=>({
   commandLabel:document.querySelector('[data-item-id="runtime-command"] .activity-name')?.textContent.trim(),
   commandOutput:document.querySelector('[data-item-id="runtime-command"] + .activity-output pre')?.textContent,

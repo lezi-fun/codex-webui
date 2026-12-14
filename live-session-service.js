@@ -155,7 +155,7 @@ export function applyRolloutEvent(state, event) {
       const index = state.itemIndex.get(legacy.id);
       state.itemIndex.delete(legacy.id);
       state.itemIndex.set(id, index);
-      state.turn.items[index] = item;
+      state.turn.items[index] = { ...item, legacyId: legacy.id };
     } else {
       upsertItem(state, item);
     }

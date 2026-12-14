@@ -388,7 +388,7 @@ function renderTurn(turn,root=$('#conversation')){
   const stream=state.turns.get(turn.id)?.querySelector('.turn-event-stream');
   const events=stream?new Set():null;
   for(const [index,item] of (turn.items||[]).entries()){
-    const steering=index>0||String(item.id).startsWith('host-user-');
+    const steering=index>0||String(item.legacyId??item.id).startsWith('host-user-');
     const el=upsertItem(item,turn.id,root,false,steering);
     if(el)events?.add(el);
   }
@@ -434,6 +434,15 @@ function upsertItem(item,turnId,root=$('#conversation'),live=true,steering){
   }
   root.querySelector('#emptyState')?.remove();
   let el=state.items.get(item.id),row;
+  if(item.type==='userMessage'&&item.legacyId){
+    const legacy=state.items.get(item.legacyId);
+    if(legacy?.dataset.userTurnId===turnId){
+      if(el&&el!==legacy)el.remove();
+      state.items.delete(item.legacyId);
+      state.items.set(item.id,legacy);
+      el=legacy;
+    }
+  }
   if(!el&&item.type==='userMessage'){
     el=claimOptimisticUser(item,root);
     if(el)el.dataset.userTurnId=turnId;
