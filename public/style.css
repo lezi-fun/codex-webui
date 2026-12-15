@@ -55,6 +55,7 @@ body.side-panel-open{--changes-w:340px}body.review-split-open.side-panel-open{--
 @keyframes turn-working-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.turn-working-spinner{animation:none}}
 .turn-event-stream{display:flex;min-width:0;flex-direction:column;gap:var(--conversation-item-gap)}
+.turn-event-stream>.user-turn{min-width:0;margin:0}
 .turn-event-stream:empty,.turn-final-slot:empty{display:none}
 .assistant-response{min-width:0;color:var(--app-text)}
 .assistant-commentary{color:var(--app-text-secondary)}

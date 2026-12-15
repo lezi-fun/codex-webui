@@ -122,6 +122,33 @@ describe("Desktop-style live session reader", () => {
     } finally { rmSync(directory, { recursive: true, force: true }); }
   });
 
+  test("replays completed user items with the app-server IDs and preserves repeated steers", () => {
+    const userItem = (id: string, text: string, turnId = "turn-live") =>
+      line("event_msg", {
+        type: "item_completed",
+        turn_id: turnId,
+        item: { type: "UserMessage", id, content: [{ type: "text", text }] },
+      });
+    const input = [
+      line("event_msg", { type: "task_started", turn_id: "turn-live" }),
+      line("event_msg", { type: "user_message", message: "Opening prompt" }),
+      userItem("opening-item", "Opening prompt"),
+      line("response_item", { type: "message", role: "assistant", id: "commentary-item", phase: "commentary", content: [{ type: "output_text", text: "Working." }] }),
+      userItem("other-turn-item", "Wrong turn", "older-turn"),
+      userItem("steer-item-one", "Continue"),
+      userItem("steer-item-one", "Continue"),
+      line("event_msg", { type: "user_message", message: "Continue" }),
+      userItem("steer-item-two", "Continue"),
+    ].join("");
+    const { turn } = parseRollout(input);
+    expect(turn.items.map((item: any) => item.id)).toEqual([
+      "opening-item", "commentary-item", "steer-item-one", "steer-item-two",
+    ]);
+    expect(turn.items[2]).toMatchObject({
+      type: "userMessage", content: [{ type: "text", text: "Continue" }], status: "completed",
+    });
+  });
+
   test("stops exposing an interrupted turn when the abort omits its turn id", () => {
     const input = [
       line("event_msg", { type: "task_started", turn_id: "turn-aborted-no-id", started_at: 50 }),
