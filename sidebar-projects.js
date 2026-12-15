@@ -21,9 +21,13 @@ async function repository(cwd) {
 function matchProject(repo, candidates, hint) {
   if (!repo) return null;
   const shared = candidates.filter(({git}) => git?.common === repo.common);
-  const matches = shared.length || !repo.origin ? shared : candidates.filter(({git}) => git?.origin === repo.origin);
+  const regular = shared.filter(candidate => !candidate.managed);
+  let matches = regular.length ? regular : shared;
+  if (!matches.length && repo.origin) {
+    matches = candidates.filter(({git, managed}) => !managed && git?.origin === repo.origin);
+  }
   let best = null, score = Infinity;
-  for (const {project, git} of matches) {
+  for (const {project, git, managed} of matches) {
     const sameFolder = repo.folder === git.folder;
     let rank = 5;
     if (git.subdir === repo.subdir) rank = sameFolder ? 0 : 1;
@@ -32,6 +36,8 @@ function matchProject(repo, candidates, hint) {
     if (rank < score) {
       best = project;
       score = rank;
+    } else if (managed && rank === score && project.id !== best?.id) {
+      best = null;
     }
   }
   return best;
@@ -82,8 +88,7 @@ export function createSidebarProjects(request, readRepo = repository) {
     });
     const candidates = [];
     if (pending.size) {
-      const roots = [...byPath].filter(([path]) => !path.startsWith(worktrees));
-      for (const [path] of roots) pending.add(path);
+      for (const path of byPath.keys()) pending.add(path);
       const paths = [...pending];
       const metadata = new Map();
       async function worker() {
@@ -96,7 +101,9 @@ export function createSidebarProjects(request, readRepo = repository) {
         }
       }
       await Promise.all(Array.from({length: 4}, worker));
-      for (const [path, project] of roots) candidates.push({project, git: metadata.get(path)});
+      for (const [path, project] of byPath) {
+        candidates.push({project, git: metadata.get(path), managed: path.startsWith(worktrees)});
+      }
       for (const row of rows) {
         if (!row.lookup) continue;
         const hint = hints.get(row.thread.id);

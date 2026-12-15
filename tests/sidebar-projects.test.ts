@@ -95,3 +95,35 @@ test('uses origin for a managed checkout and keeps the last match if it is remov
   expect(missing.sidebarProject.id).toBe('Shop');
   expect(other.sidebarProject).toBeUndefined();
 });
+
+test('prefers the main checkout, then a registered sibling worktree, then a matching origin', async () => {
+  const home = '/home', cwd = '/home/worktrees/topic/shop';
+  const main = project('Main', '/store');
+  const sibling = project('Sibling', '/home/worktrees/mobile/shop');
+  const clone = project('Clone', '/shop');
+  const readRepo = async (path: string) => ({
+    common: path === '/shop' ? '/shop/.git' : '/store/.git',
+    origin: 'example/shop', folder: path.split('/').at(-1), subdir: ''
+  });
+  for (const [data, expected] of [
+    [[sibling], 'Sibling'],
+    [[clone, sibling], 'Sibling'],
+    [[clone, sibling, main], 'Main'],
+    [[clone], 'Clone']
+  ] as const) {
+    const service = createSidebarProjects(async () => ({data}), readRepo);
+    const [chat] = await service.group([{id: 'chat', cwd}], home);
+    expect(chat.sidebarProject.id).toBe(expected);
+    expect(chat.cwd).toBe(cwd);
+  }
+});
+
+test('leaves ambiguous sibling projects ungrouped and excludes managed roots from origin fallback', async () => {
+  const data = [project('A', '/home/worktrees/a/shop'), project('B', '/home/worktrees/b/shop')];
+  const service = createSidebarProjects(async () => ({data}), async path => ({
+    common: path.includes('/clone/') ? '/clone/.git' : '/shop/.git',
+    origin: 'example/shop', folder: 'shop', subdir: ''
+  }));
+  const threads = ['topic', 'clone'].map(id => ({id, cwd: '/home/worktrees/'+id+'/shop'}));
+  expect(await service.group(threads, '/home')).toEqual(threads);
+});

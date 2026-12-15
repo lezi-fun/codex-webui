@@ -275,6 +275,8 @@ async function dispatchBrowserMessage(message: any) {
         : await request(message.method, params);
       if (message.method === "thread/list" && Array.isArray(result.data)) {
         result.data = await sidebarProjects.group(result.data, resolve(codexSessionsRoot, ".."));
+      } else if ((message.method === "thread/start" || message.method === "thread/read") && result.thread) {
+        [result.thread] = await sidebarProjects.group([result.thread], resolve(codexSessionsRoot, ".."));
       }
       recordThreadPathsFromRpc(result);
       recordReviewDiffsFromRpc(message.method, params, result);
