@@ -26,6 +26,26 @@ test('groups a linked worktree with its project without changing the execution d
   }
 });
 
+test('groups a worktree by its shared Git directory even when another clone matches its name and origin', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'webui-projects-'));
+  const shop = join(home, 'shop'), mobile = join(home, 'mobile');
+  const tree = join(home, 'worktrees', 'abcd', 'mobile');
+  const git = (...args: string[]) => execFileSync('git', args, {cwd: home, stdio: 'ignore'});
+  try {
+    git('init', 'source');
+    git('-C', 'source', '-c', 'user.email=test@example.org', '-c', 'user.name=Test', 'commit', '--allow-empty', '-m', 'initial');
+    git('clone', 'source', shop);
+    git('clone', 'source', mobile);
+    git('-C', shop, 'worktree', 'add', '--detach', tree);
+    const service = createSidebarProjects(async () => ({data: [project('Mobile', mobile), project('Shop', shop)]}));
+    const [chat] = await service.group([{id: 'chat', cwd: tree}], home);
+    expect(chat.sidebarProject.id).toBe('Shop');
+    expect(chat.cwd).toBe(tree);
+  } finally {
+    rmSync(home, {recursive: true, force: true});
+  }
+});
+
 test('respects explicit assignments, registered worktrees, and projectless chats', async () => {
   const tree = '/home/worktrees/mobile/shop';
   const service = createSidebarProjects(async () => ({data: [project('Store', '/shop', '/second'), project('Mobile', tree)]}));

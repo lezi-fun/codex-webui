@@ -20,20 +20,21 @@ async function repository(cwd) {
 
 function matchProject(repo, candidates, hint) {
   if (!repo) return null;
+  const shared = candidates.filter(({git}) => git?.common === repo.common);
+  const matches = shared.length || !repo.origin ? shared : candidates.filter(({git}) => git?.origin === repo.origin);
   let best = null, score = Infinity;
-  for (const {project, git} of candidates) {
-    if (!git || (repo.origin ? git.origin !== repo.origin : git.common !== repo.common)) continue;
+  for (const {project, git} of matches) {
     const sameFolder = repo.folder === git.folder;
     let rank = 5;
     if (git.subdir === repo.subdir) rank = sameFolder ? 0 : 1;
     else if (project.id === hint) rank = 2;
     else if (!git.subdir) rank = sameFolder ? 3 : 4;
-    if (rank < score || (rank === score && git.common === repo.common && best?.git.common !== repo.common)) {
-      best = {project, git};
+    if (rank < score) {
+      best = project;
       score = rank;
     }
   }
-  return best?.project;
+  return best;
 }
 
 export function createSidebarProjects(request, readRepo = repository) {
