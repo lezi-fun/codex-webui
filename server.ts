@@ -15,6 +15,7 @@ import { readWorkspaceContext } from "./workspace-context.js";
 import { searchWorkspaceFiles } from "./file-search.js";
 import { resolveLocalFile } from "./file-service.js";
 import { resolveLocalImage } from "./image-service.js";
+import { createSidebarProjects } from "./sidebar-projects.js";
 import { LiveSessionStore } from "./live-session-service.js";
 import {
   createPasswordSession,
@@ -67,6 +68,7 @@ const sseClients = new Set<ServerResponse>();
 const terminalSessions = new Map<WebSocket, ReturnType<typeof createTerminalSession>>();
 const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
 const reviewDiffs = new ReviewDiffStore();
+const sidebarProjects = createSidebarProjects(request);
 const liveSessions = new LiveSessionStore();
 const threadPaths = new Map<string, string>();
 let codexSessionsRoot = resolve(homeDir, ".codex", "sessions");
@@ -168,6 +170,7 @@ async function initialize() {
   });
   sendRaw({ method: "initialized", params: {} });
   if (typeof result?.codexHome === "string") codexSessionsRoot = resolve(result.codexHome, "sessions");
+  sidebarProjects.invalidate();
   connected = true;
   broadcast({ type: "bridge/status", status: "connected", info: result });
 }
@@ -187,6 +190,7 @@ function handleCodex(message: any) {
     return;
   }
   if (message.method) {
+    if (message.method === "project/changed" || message.method === "thread/project/updated") sidebarProjects.invalidate();
     if (message.method === "account/updated") accountLoader.invalidate();
     if (message.method === "turn/diff/updated") reviewDiffs.record(message.params || {});
     if (message.method === "item/fileChange/patchUpdated") recordFileChangeDiff(message.params || {});
@@ -269,6 +273,11 @@ async function dispatchBrowserMessage(message: any) {
       const result = message.method === "host/thread/live"
         ? await readLiveThread(params.threadId)
         : await request(message.method, params);
+      if (message.method === "thread/list" && Array.isArray(result.data)) {
+        result.data = await sidebarProjects.group(result.data, resolve(codexSessionsRoot, ".."));
+      } else if ((message.method === "thread/start" || message.method === "thread/read") && result.thread) {
+        [result.thread] = await sidebarProjects.group([result.thread], resolve(codexSessionsRoot, ".."));
+      }
       recordThreadPathsFromRpc(result);
       recordReviewDiffsFromRpc(message.method, params, result);
       return { type: "rpc/result", id, result };
