@@ -3,12 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+__STARTUP__
+<script>
+if (document.querySelector('meta[name="webui-config"]')) {
+  try {
+    const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    const pending = [];
+    socket.onmessage = event => pending.push(event);
+    window.__webuiBridge = { socket, pending };
+  } catch {}
+}
+</script>
 <script>if(matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0)document.documentElement.classList.add('mobile-device')</script>
 <meta name="theme-color" content="#181818">
 <title>Codex WebUI</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
-<script src="/auth-bootstrap.js" type="module"></script>
+<script src="__ENTRY__" type="module"></script>
+__STYLES__
 </head>
 <body>
 <section class="password-gate" id="passwordGate" aria-label="Codex WebUI login" hidden>

@@ -1,4 +1,5 @@
-import { createReadStream, existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { statSync, createReadStream, existsSync, readFileSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, relative, resolve, extname, basename } from "node:path";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
@@ -386,6 +387,45 @@ const mime: Record<string, string> = {
   ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
 };
 
+const clientConfig = { home: homeDir, defaultCwd, reviewRoot: reviewRoots[0], projectless };
+const versionedAssets = new Set(["/style.css", "/app.bundle.js", "/auth-bootstrap.js", "/favicon.svg"]);
+const assetVersions = new Map<string, { stamp: string; version: string }>();
+
+function assetVersion(path: string) {
+  const file = resolvePublicAsset(path, publicDir);
+  if (!file) return null;
+  const stat = statSync(file);
+  const stamp = `${stat.ino}:${stat.mtimeMs}:${stat.size}`;
+  const cached = assetVersions.get(path);
+  if (cached?.stamp === stamp) return cached.version;
+  const version = createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 20);
+  assetVersions.set(path, { stamp, version });
+  return version;
+}
+
+function sendShell(res: ServerResponse, authenticated: boolean) {
+  const file = resolvePublicAsset("/", publicDir);
+  if (!file) {
+    res.writeHead(404);
+    res.end("Not found");
+    return;
+  }
+  const startup = authenticated
+    ? `<meta name="webui-config" content="${encodeURIComponent(JSON.stringify(clientConfig))}">`
+    : passwordSetupRequired() ? '<meta name="webui-setup">' : "";
+  const styles = authenticated ? '<link rel="stylesheet" href="/vendor/katex/katex.min.css"><link rel="stylesheet" href="/vendor/xterm/xterm.css">' : "";
+  const html = readFileSync(file, "utf8")
+    .replace("__ENTRY__", authenticated ? "/app.bundle.js" : "/auth-bootstrap.js")
+    .replace("__STYLES__", styles)
+    .replace(/(href|src)="(\/[^"]+)"/g, (tag, attr, path) => {
+      const version = versionedAssets.has(path) && assetVersion(path);
+      return version ? `${attr}="${path}?v=${version}"` : tag;
+    })
+    .replace("__STARTUP__", startup);
+  res.writeHead(200, { "content-type": mime[".html"], "cache-control": "private, no-store" });
+  res.end(html);
+}
+
 const server = createServer(async (req, res) => {
   let url: URL;
   try { url = new URL(req.url || "/", "http://localhost"); }
@@ -394,10 +434,16 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify({ error: "Invalid request URL" }));
     return;
   }
-  const appRoute = req.method === "GET" && (url.pathname === "/" || /^\/settings(?:\/[^/]+)?\/?$/.test(url.pathname));
-  const loginAssets = new Set(["/", "/index.html", "/style.css", "/favicon.svg", "/auth-bootstrap.js", "/i18n.js", "/codex-brand.js"]);
+  let decodedPathname = url.pathname;
+  try { decodedPathname = decodeURIComponent(url.pathname); } catch {}
+  const appRoute = req.method === "GET" && (decodedPathname === "/" || /^\/settings(?:\/[^/]+)?\/?$/.test(decodedPathname));
+  const authenticated = isAuthorizedHttpRequest(req, authSecret);
+  if (appRoute || decodedPathname === "/" || decodedPathname === "/index.html") {
+    sendShell(res, authenticated);
+    return;
+  }
+  const loginAssets = new Set(["/style.css", "/favicon.svg", "/auth-bootstrap.js", "/i18n.js", "/codex-brand.js"]);
   if (url.pathname === "/api/auth/status") {
-    const authenticated = isAuthorizedHttpRequest(req, authSecret);
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
     res.end(JSON.stringify({
       setupRequired: passwordSetupRequired() && !authenticated,
@@ -472,15 +518,7 @@ const server = createServer(async (req, res) => {
     issueBrowserSession(req, res);
     return;
   }
-  if (!isAuthorizedHttpRequest(req, authSecret)) {
-    if (appRoute || loginAssets.has(url.pathname)) {
-      const file = resolvePublicAsset(appRoute ? "/" : url.pathname, publicDir);
-      if (file) {
-        res.writeHead(200, { "content-type": mime[extname(file)] || "application/octet-stream", "cache-control": "no-store" });
-        res.end(readFileSync(file));
-        return;
-      }
-    }
+  if (!authenticated && !loginAssets.has(url.pathname)) {
     unauthorizedResponse(res);
     return;
   }
@@ -531,7 +569,7 @@ const server = createServer(async (req, res) => {
   }
   if (url.pathname === "/api/config") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-    res.end(JSON.stringify({ home: homeDir, defaultCwd, reviewRoot: reviewRoots[0], projectless }));
+    res.end(JSON.stringify(clientConfig));
     return;
   }
   if (url.pathname === "/api/workspace/context") {
@@ -773,11 +811,16 @@ const server = createServer(async (req, res) => {
     res.end(readFileSync(file));
     return;
   }
-  const file = resolvePublicAsset(appRoute ? "/" : url.pathname, publicDir);
+  const file = resolvePublicAsset(url.pathname, publicDir);
   if (!file) {
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); res.end("Not found"); return;
   }
-  res.writeHead(200, { "content-type": mime[extname(file)] || "application/octet-stream", "cache-control": "no-store" });
+  const version = url.searchParams.get("v");
+  const immutable = version && versionedAssets.has(url.pathname) && version === assetVersion(url.pathname);
+  res.writeHead(200, {
+    "content-type": mime[extname(file)] || "application/octet-stream",
+    "cache-control": immutable ? "private, max-age=31536000, immutable" : "no-store",
+  });
   res.end(readFileSync(file));
 });
 
