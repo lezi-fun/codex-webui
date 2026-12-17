@@ -69,17 +69,19 @@ function fallbackToSse(ws){
   if(ws){ws.onopen=ws.onmessage=ws.onerror=ws.onclose=null;try{ws.close()}catch{}}
   state.ws=null;connectSse();
 }
-function connect(){
+function connect(bridge){
   if(state.transport==='sse'||state.ws)return;
   const proto=location.protocol==='https:'?'wss:':'ws:';
   let ws;
-  try{ws=new WebSocket(`${proto}//${location.host}/ws`)}catch{fallbackToSse();return}
+  try{ws=bridge?.socket??new WebSocket(`${proto}//${location.host}/ws`)}catch{fallbackToSse();return}
   state.transport='ws';state.ws=ws;
   const fallback=()=>fallbackToSse(ws);
   state.wsFallbackTimer=setTimeout(fallback,WS_CONNECT_TIMEOUT_MS);
   ws.onopen=()=>{if(state.ws===ws)setStatus('connecting','Connecting to Codex')};
   ws.onmessage=(event)=>{if(state.ws!==ws)return;try{const message=JSON.parse(event.data);clearWsFallbackTimer();handle(message)}catch{fallback()}};
   ws.onerror=fallback;ws.onclose=fallback;
+  if(ws.readyState>=WebSocket.CLOSING){fallback();return}
+  for(const event of bridge?.pending??[])ws.onmessage?.(event);
 }
 function rpc(method,params={}){
   const id=state.rpcId++;
@@ -111,8 +113,21 @@ function setStatus(kind,text){
 }
 async function loadInitial(refreshAccount=false){
   loadAccount(refreshAccount);
-  try{const [models,threads,profiles]=await Promise.all([rpc('model/list',{limit:200}),rpc('thread/list',{limit:50,sortKey:'recency_at',sortDirection:'desc'}),rpc('permissionProfile/list',{cwd:permissionProfileCwd(),limit:100}).catch(()=>({data:[]}))]);
-    state.models=filterAppModels(models.data||[]);renderModels();applyThreadSummaries(threads.data||[]);setPermissionProfiles(profiles.data||[]);scheduleThreadListRefresh();const rememberedThread=localStorage.getItem(ACTIVE_THREAD_STORAGE_KEY);if(!state.active&&rememberedThread)await openThread(rememberedThread);
+  const remembered=localStorage.getItem(ACTIVE_THREAD_STORAGE_KEY);
+  const restore=!state.active&&remembered?openThread(remembered):null;
+  try{
+    await Promise.all([
+      restore,
+      rpc('thread/list',{limit:50,sortKey:'recency_at',sortDirection:'desc'}).then(result=>{
+        applyThreadSummaries(result.data||[]);
+        scheduleThreadListRefresh();
+      }),
+      rpc('model/list',{limit:200}).then(result=>{
+        state.models=filterAppModels(result.data||[]);
+        renderModels();
+      }),
+      loadPermissionProfiles()
+    ]);
   }catch(e){if(!e?.silentTransportSwitch)toast(e.message);}
 }
 async function loadAccount(refresh=false){
@@ -361,8 +376,10 @@ async function openThread(id,fallbackSummary=null){
   setMobileSidebarOpen(false);
   const listedSummary=state.threads.find(x=>x.id===id),summary=listedSummary||fallbackSummary,deferTransition=Boolean(fallbackSummary&&!listedSummary);
   if(!deferTransition){resetActiveThreadSync();beginComposerDraft();setActiveTurnId('');rememberActiveThread(id);if(summary){state.active=summary;state.composerMentions=[];state.turnWindow=null;clearConversationRuntime();state.changes.clear();resetReviewState();closeComposerAutocomplete();renderContextTray();renderContextUsage();renderHeader();renderThreads();$('#conversation').innerHTML='<div class="list-state conversation-loading">Loading conversation…</div>'}}
+  const generation=activeThreadSyncGeneration;
   try{
     const result=await rpc('thread/read',{threadId:id,includeTurns:true});
+    if(generation!==activeThreadSyncGeneration)return false;
     const latest=state.threads.find(item=>item.id===id);
     const thread=withSidebarProject({...(latest??summary),...result.thread});
     if(latest&&latest!==listedSummary){
@@ -1038,5 +1055,18 @@ $('#toggleSidePanel').onclick=()=>setSidePanelOpen($('#sidePanel').hidden);$('#t
 });
 document.addEventListener('click',e=>{const path=e.composedPath();if(!path.includes($('#modelPicker')))closeModelMenu();if(!path.includes($('#permissionPicker')))closePermissionMenu();if(!path.includes($('#accountMenu'))&&!path.includes($('#accountButton')))toggleAccountMenu(false);if(!path.includes($('#sidebarSearchPanel'))&&!path.includes($('#sidebarSearchButton')))setSidebarSearchOpen(false);if(!path.includes($('#sidebarHelpMenu'))&&!path.includes($('#sidebarHelpButton')))setSidebarHelpOpen(false)});document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;scheduleThreadListRefresh(0);scheduleActiveThreadSync(0)});addEventListener('keydown',e=>{if($('#filePreview').open||e.target instanceof Element&&e.target.closest('.terminal-host'))return;if(e.key==='Escape'){if($('#imageViewer').open){e.preventDefault();closeImageViewer();return}if($('#folderDialog').open||$('#fullAccessDialog').open)return;if(e.defaultPrevented)return;if(!$('#sidebarSearchPanel').hidden){e.preventDefault();setSidebarSearchOpen(false);return}if(!$('#sidebarHelpMenu').hidden){e.preventDefault();setSidebarHelpOpen(false);return}if($('#settingsDialog').open){e.preventDefault();closeSettings();return}if(document.body.classList.contains('mobile-sidebar-open')){e.preventDefault();setMobileSidebarOpen(false);return}closeModelMenu();closePermissionMenu();toggleAccountMenu(false);if(document.body.classList.contains('side-panel-open'))setSidePanelOpen(false);else if(document.body.classList.contains('summary-panel-open'))setSummaryPanelOpen(false)}if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();startNewTask()}if((e.metaKey||e.ctrlKey)&&e.key==='j'){e.preventDefault();$('#toggleBottomPanel').click()}});addEventListener('resize',()=>{syncOverlayPanelMode();for(const terminalState of Object.values(terminalStates))requestAnimationFrame(()=>fitTerminal(terminalState))});
 globalThis.__codexWebuiDebug={notify:onNotification,request:onServerRequest,state,browserState,navigateBrowser,renderChanges,renderAccount,renderHeader,refreshComposerPlaceholder,setProjectless,openImageViewer,openThread,loadInitial,startNewTask,openSettings,closeSettings,settingsRoutePage,selectedPermission,permissionThreadPolicy,permissionTurnPolicy,setPermissionMode,setPermissionProfiles,setPermissionVisibility,renderPermissionMenu,filterAppModels,renderModels,syncTurnSnapshot,recordTurnReview,scrollOpenedThreadToBottom};
-async function boot(){const savedProject=localStorage.getItem('codex-webui-project');syncPermissionControl();try{state.config=await fetch('/api/config').then(r=>r.json())}catch{}if(state.config.projectless||savedProject==='~')setProjectless();else setWorkspace(savedProject||state.config.defaultCwd||'.');refreshComposerPlaceholder();const initialSettingsPage=settingsRoutePage();if(initialSettingsPage)showSettings(initialSettingsPage,{updateRoute:false});connect()}
+function boot(){
+  const savedProject=localStorage.getItem('codex-webui-project');
+  syncPermissionControl();
+  const config=JSON.parse(decodeURIComponent(document.querySelector('meta[name="webui-config"]').content));
+  const bridge=globalThis.__webuiBridge;
+  delete globalThis.__webuiBridge;
+  state.config=config;
+  if(config.projectless||savedProject==='~')setProjectless();
+  else setWorkspace(savedProject||config.defaultCwd||'.');
+  refreshComposerPlaceholder();
+  const initialSettingsPage=settingsRoutePage();
+  if(initialSettingsPage)showSettings(initialSettingsPage,{updateRoute:false});
+  connect(bridge);
+}
 boot();
