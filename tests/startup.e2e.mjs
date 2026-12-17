@@ -36,6 +36,8 @@ try {
   }
 
   await page.waitForFunction(() => globalThis.__codexWebuiDebug?.state.connected);
+  const encodedShell=await page.evaluate(()=>fetch('/%69ndex.html').then(response=>response.text()));
+  assert(encodedShell.includes('/app.bundle.js')&&!encodedShell.includes('__ENTRY__'));
   assert.equal(connections.length, 1);
   const threadId = process.env.HISTORY_THREAD_ID;
   if (threadId) await page.evaluate(id => localStorage.setItem('codex-webui-active-thread', id), threadId);

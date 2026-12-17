@@ -434,9 +434,11 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify({ error: "Invalid request URL" }));
     return;
   }
-  const appRoute = req.method === "GET" && (url.pathname === "/" || /^\/settings(?:\/[^/]+)?\/?$/.test(url.pathname));
+  let decodedPathname = url.pathname;
+  try { decodedPathname = decodeURIComponent(url.pathname); } catch {}
+  const appRoute = req.method === "GET" && (decodedPathname === "/" || /^\/settings(?:\/[^/]+)?\/?$/.test(decodedPathname));
   const authenticated = isAuthorizedHttpRequest(req, authSecret);
-  if (appRoute || url.pathname === "/" || url.pathname === "/index.html") {
+  if (appRoute || decodedPathname === "/" || decodedPathname === "/index.html") {
     sendShell(res, authenticated);
     return;
   }
