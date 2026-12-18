@@ -79,6 +79,9 @@ assert.deepEqual(messageLayout,{textFits:true,conversationFits:true});
 await page.tap('#toggleSidebar');
 await page.screenshot({path:artifact('mobile-phone-sidebar.png'),fullPage:false});
 await page.tap('#newTask');
+// Focus and hit testing move immediately; visual drawer dismissal may finish a moment later.
+if(!await page.locator('#sidebar').evaluate(node=>node.inert&&document.activeElement?.id==='prompt'))throw new Error('Drawer retained interaction after navigation');
+await page.waitForFunction(()=>getComputedStyle(document.querySelector('#sidebar')).visibility==='hidden');
 const afterNewTask=await page.evaluate(()=>{const sidebar=document.querySelector('#sidebar'),rect=sidebar.getBoundingClientRect();return{
   width:rect.width,
   visible:rect.width>0&&getComputedStyle(sidebar).visibility!=='hidden',

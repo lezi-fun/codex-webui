@@ -46,8 +46,9 @@ __STYLES__
         <button class="sidebar-search-close" id="sidebarSearchClose" type="button" title="Close search" aria-label="Close search"><span class="icon-slot" data-icon="x"></span></button>
       </div>
     </div>
-    <div class="thread-heading"><span id="threadTitle">New task</span><span id="threadPath"></span></div>
+    <div class="thread-heading"><span id="threadTitle">New task</span><span id="threadPath"></span><span id="threadReadHint" class="read-hint" role="status" hidden><span class="sr-only">Loading conversation…</span></span></div>
     <div class="top-actions">
+      <span id="bridgeStatus" class="bridge-status" role="status"></span>
       <button class="icon-button" id="toggleBottomPanel" title="Toggle terminal panel" aria-controls="bottomPanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="panelBottom"></span></button>
       <button class="icon-button" id="toggleSummaryPanel" title="Toggle summary" aria-controls="summaryPanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="info"></span></button>
       <button class="icon-button" id="toggleSidePanel" title="Toggle side panel" aria-controls="sidePanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="panelRight"></span></button>
@@ -62,7 +63,7 @@ __STYLES__
     <div class="sidebar-scroll">
       <span id="projectName" hidden>codex-webui</span><span id="projectPath" hidden>~/projects/codex-webui</span>
       <button class="sidebar-row projects-button" id="projectButton" type="button"><span class="icon-slot" data-icon="folderOpen"></span><span>Projects</span></button>
-      <div class="thread-list" id="threadList"><div class="list-state">Connecting to Codex…</div></div>
+      <div class="thread-list" id="threadList"><div class="list-state startup-pending">Connecting to Codex…</div></div>
     </div>
     <div class="sidebar-footer">
       <div class="account-menu" id="accountMenu" hidden>
