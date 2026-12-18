@@ -777,3 +777,104 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .shortcut-row kbd{padding:3px 6px;border:1px solid var(--app-border-default);border-radius:5px;background:var(--app-fog);color:var(--app-text-secondary);font:10px var(--mono)}
 @media(max-width:720px){.settings-dialog{inset:46px 0 0;height:calc(100dvh - 46px)}.settings-card{grid-template-columns:minmax(176px,42vw) minmax(0,1fr)}.settings-nav{padding-inline:8px}.settings-page{padding:28px 20px 36px}}
 @media(max-width:480px){.settings-card{display:block}.settings-nav,.settings-content{height:100%}.settings-nav{border-right:0;padding-inline:12px}.settings-nav-toolbar-spacer{height:10px;flex-basis:10px}.settings-content{display:none}.settings-dialog[data-mobile-page="true"] .settings-nav{display:none}.settings-dialog[data-mobile-page="true"] .settings-content{display:block}.settings-dialog[data-mobile-page="true"] .settings-mobile-back{display:inline-grid!important}.settings-page{width:100%;padding:24px 20px 36px}.settings-page-heading{margin-bottom:22px}.settings-row:not(.settings-toggle-row)>span:last-child{max-width:52%}}
+
+/* Motion follows the surface that changed; never animate the live transcript's children. */
+:root {
+  --motion-fast: 140ms;
+  --motion-panel: 205ms;
+  --motion-ease: cubic-bezier(.18,.72,.18,1);
+  --motion-exit: cubic-bezier(.4,0,.7,.3);
+}
+.top-actions { position:relative }
+.bridge-status:not([data-pending-visible]),.read-hint[hidden]{display:none}
+.bridge-status {
+  display:inline-flex; align-items:center; gap:6px; flex:none; max-width:18ch;
+  color:var(--app-text-secondary); font-size:11px; white-space:nowrap;
+}
+.read-hint,.bridge-status::before,
+[data-pending-visible] > .inline-pending::before,#filePreviewStatus[data-pending-visible]::before {
+  display:inline-block; content:""; width:12px; height:12px; flex:none; border-radius:50%;
+  border:1.5px solid var(--app-border-default); border-top-color:currentColor;
+}
+.inline-pending::before,#filePreviewStatus::before {vertical-align:-2px; margin-inline-end:6px}
+.read-hint {color:var(--app-text-secondary)}
+@media(max-width:720px) {
+  /* Retain the accessible message without pushing the title or actions offscreen. */
+  .bridge-status {font-size:0;gap:0}
+}
+.conversation-notice {
+  margin:clamp(36px,15vh,128px) auto 0; width:min(100%,26rem); padding:0 14px;
+  color:var(--app-text-secondary); font-size:13px; text-align:center;
+}
+.conversation-notice[data-notice=error]{color:var(--app-text)}
+.conversation-skeleton{width:min(76%,218px);display:grid;gap:8px;margin:0 auto 17px}
+.conversation-skeleton i {
+  height:5px; border-radius:4px; background:color-mix(in srgb,var(--app-text) 14%,var(--app-main));
+  transform-origin:left center;
+}
+.conversation-skeleton i:nth-child(2){width:84%}
+.conversation-skeleton i:nth-child(3){width:57%}
+#browserFrameShell:not([data-pending-visible]) .browser-loading{visibility:hidden;pointer-events:none}
+#filePreviewStatus[aria-busy=true]:not([data-pending-visible]),
+[aria-busy=true]:not([data-pending-visible]) > .inline-pending{visibility:hidden}
+[data-composer-control="add"][data-pending-visible]{position:relative}
+[data-composer-control="add"][data-pending-visible]::after,
+#modelButton[data-pending-visible]::after,#passwordLoginButton:disabled::after {
+  content:"";display:inline-block;vertical-align:-2px;margin-inline-start:5px;width:12px;height:12px;
+  border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;
+}
+[data-composer-control="add"][data-pending-visible]::after{position:absolute;inset:0;margin:auto}
+[data-composer-control="add"][data-pending-visible]>.icon-slot{opacity:0}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes surface-arrive{from{opacity:.7;translate:0 4px}to{opacity:1;translate:0 0}}
+  @keyframes menu-arrive{from{opacity:.55;translate:0 3px;scale:.985}to{opacity:1;translate:0 0;scale:1}}
+  @keyframes skeleton-breathe{0%,100%{opacity:.5}50%{opacity:1}}
+  .conversation-skeleton i{animation:skeleton-breathe 1.5s ease-in-out infinite}
+  .conversation-skeleton i:nth-child(2){animation-delay:.13s}
+  .conversation-skeleton i:nth-child(3){animation-delay:.26s}
+  .read-hint,.bridge-status[data-pending-visible]::before,
+  [data-pending-visible]>.inline-pending::before,#filePreviewStatus[data-pending-visible]::before,
+  [data-composer-control="add"][data-pending-visible]::after,
+  #modelButton[data-pending-visible]::after,#passwordLoginButton:disabled::after{animation:browser-spin .9s linear infinite}
+  #threadList[data-pending-visible]>.startup-pending{animation:skeleton-breathe 1.5s ease-in-out infinite}
+  .app-shell{transition:grid-template-columns var(--motion-panel) var(--motion-ease),grid-template-rows var(--motion-panel) var(--motion-ease)}
+  :is(#sidePanel [role=tabpanel],#bottomPanelLauncher,#bottomPanelUtility):not([hidden]),
+  .password-login,.conversation-notice:not([data-notice=pending]){
+    animation:surface-arrive var(--motion-fast) var(--motion-ease);
+  }
+  dialog[open]:not(.settings-dialog){animation:backdrop-arrive var(--motion-fast) ease-out}
+  dialog[open]::backdrop{animation:backdrop-arrive var(--motion-fast) ease-out}
+  @keyframes backdrop-arrive{from{opacity:0}to{opacity:1}}
+  :is(.model-menu,.permission-menu,.composer-autocomplete):not([hidden]),.model-menu-view {
+    animation:menu-arrive var(--motion-fast) var(--motion-ease);transform-origin:bottom center;
+  }
+  .mobile-device .sidebar {
+    transition:transform var(--motion-panel) var(--motion-ease),visibility 0s linear var(--motion-panel);
+  }
+  .mobile-device .mobile-sidebar-open .sidebar{transition-delay:0s}
+  .mobile-device .sidebar-backdrop {
+    display:none;visibility:hidden;opacity:0;pointer-events:none;
+    transition:opacity var(--motion-panel) var(--motion-ease),visibility 0s linear var(--motion-panel),display var(--motion-panel) allow-discrete;
+  }
+  .mobile-device .mobile-sidebar-open .sidebar-backdrop{display:block;visibility:visible;opacity:1;pointer-events:auto;transition-delay:0s}
+  @starting-style{.mobile-device .mobile-sidebar-open .sidebar-backdrop{opacity:0}}
+  /* Where supported, fade the panel itself while the layout track settles. Hidden/focus
+     semantics change immediately; older engines simply snap on closing. */
+  :is(.side-panel,.summary-panel,.bottom-panel) {
+    transition:opacity var(--motion-fast) var(--motion-ease),translate var(--motion-panel) var(--motion-ease),display var(--motion-panel) allow-discrete;
+  }
+  :is(.side-panel,.summary-panel)[hidden]{opacity:0;translate:8px 0;pointer-events:none}
+  .bottom-panel[hidden]{opacity:0;translate:0 7px;pointer-events:none}
+  @starting-style{
+    :is(.side-panel,.summary-panel):not([hidden]){opacity:.65;translate:8px 0}
+    .bottom-panel:not([hidden]){opacity:.65;translate:0 7px}
+  }
+  @media(max-width:1200px){
+    :is(.side-panel,.summary-panel)[hidden]{position:fixed;z-index:48;inset:46px 0 0 auto;width:min(560px,100vw)}
+  }
+  @media(max-width:720px){:is(.side-panel,.summary-panel)[hidden]{inset:46px 0 0;width:auto}}
+}
+@media(prefers-reduced-motion:reduce){
+  /* Indicators remain as static shapes and localized status text. */
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
