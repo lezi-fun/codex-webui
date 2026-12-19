@@ -12,6 +12,10 @@ try {
     id: 'turn-' + n, status: 'completed',
     items: [
       { id: 'user-' + n, type: 'userMessage', content: [{ type: 'text', text: 'Question ' + n }] },
+      ...([3, 12].includes(n) ? [{
+        id: 'change-' + n, type: 'fileChange', status: 'completed',
+        changes: [{ path: 'file-' + n, kind: {type: 'update'}, diff: '@@ -1 +1 @@\n-old\n+new' }]
+      }] : []),
       { id: 'answer-' + n, type: 'agentMessage', phase: 'final_answer', text: 'Answer ' + n + ' text'.repeat(140) }
     ]
   });
@@ -79,6 +83,13 @@ try {
   const older = root.locator('.load-older');
   await older.evaluate(button => button.click());
   await page.locator('#toast.show').waitFor();
+  await root.evaluate(async root => {
+    for (const top of [150, 100, 50]) {
+      root.scrollTop = top;
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+  });
+  assert.equal(calls.filter(call => call.cursor === 'last').length, 1);
   assert.equal((await ids()).length, 10);
   await older.evaluate(button => button.click());
   await older.waitFor({ state: 'detached' });
@@ -97,6 +108,11 @@ try {
     return root.scrollHeight - root.clientHeight - root.scrollTop;
   });
   assert(Math.abs(gap) < 2, 'Live reply left a gap of ' + gap + 'px after scrolling to the bottom');
+
+  await page.click('#toggleSidePanel');
+  await page.click('[data-side-panel-action="review"]');
+  assert.equal(await page.evaluate(() => globalThis.__codexWebuiDebug.state.activeReview.turnId), 'turn-12');
+  await page.click('#closeSidePanel');
 
   assert(await open('slow'));
   await older.click();

@@ -479,7 +479,7 @@ function addHistoryControl(threadId, cursor) {
   button.className = 'load-older';
   button.type = 'button';
   button.textContent = t('Load earlier messages');
-  const history = {threadId, cursor, button};
+  const history = {threadId, cursor, button, retryRequired: false};
   state.turnWindow = history;
   button.onclick = () => loadOlderTurns(history);
   $('#conversation').prepend(button);
@@ -491,7 +491,8 @@ function prependHistory(turns, history, nextCursor) {
   const staging = document.createElement('div');
   staging.hidden = true;
   root.prepend(staging);
-  const review = state.activeReview;
+  const review = state.activeReview, newerReviews = state.turnDiffs;
+  state.turnDiffs = new Map();
   const changes = new Map(state.changes), tasks = new Map(state.sideTasks);
   try {
     for (const turn of turns) renderTurn(turn, staging);
@@ -509,6 +510,7 @@ function prependHistory(turns, history, nextCursor) {
     for (const [path, change] of changes) state.changes.set(path, change);
     for (const [id, task] of tasks) state.sideTasks.set(id, task);
     if (tasks.size) renderSideTasks();
+    for (const [id, diff] of newerReviews) state.turnDiffs.set(id, diff);
     if (review) state.activeReview = review;
     renderChanges();
   }
@@ -526,8 +528,11 @@ async function loadOlderTurns(history) {
     const known = new Set(state.active.turns.map(turn => turn.id));
     const older = page.turns.filter(turn => !known.has(turn.id) && !state.turns.has(turn.id));
     prependHistory(older, history, page.nextCursor);
+    history.retryRequired = false;
   } catch (error) {
-    if (current() && !error.silentTransportSwitch) toast(t('Could not load earlier messages'));
+    if (!current()) return;
+    history.retryRequired = true;
+    if (!error.silentTransportSwitch) toast(t('Could not load earlier messages'));
   } finally {
     button.disabled = false;
     button.textContent = t('Load earlier messages');
@@ -547,7 +552,8 @@ $('#conversation').addEventListener('scroll', event => {
   const root = event.currentTarget, top = root.scrollTop;
   if (nearConversationBottom(root)) readingHistory = false;
   else if (top < historyScrollTop) readingHistory = true;
-  if (top < historyScrollTop && top < 240 && state.turnWindow) void loadOlderTurns(state.turnWindow);
+  const history = state.turnWindow;
+  if (top < historyScrollTop && top < 240 && history && !history.retryRequired) void loadOlderTurns(history);
   historyScrollTop = top;
 }, {passive: true});
 
