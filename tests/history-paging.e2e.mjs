@@ -85,6 +85,19 @@ try {
   assert.deepEqual(await ids(), Array.from({ length: 12 }, (_, i) => 'turn-' + (i + 1)));
   assert.match(await root.locator('[data-turn-id="turn-12"]').textContent(), /live/);
 
+  const gap = await root.evaluate(async root => {
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    root.scrollTop = 300;
+    await frame();
+    root.scrollTop = root.scrollHeight;
+    globalThis.__codexWebuiDebug.notify('item/agentMessage/delta', {
+      threadId: 'long', turnId: 'turn-12', itemId: 'answer-12', delta: ' more'.repeat(220)
+    });
+    await frame();
+    return root.scrollHeight - root.clientHeight - root.scrollTop;
+  });
+  assert(Math.abs(gap) < 2, 'Live reply left a gap of ' + gap + 'px after scrolling to the bottom');
+
   assert(await open('slow'));
   await older.click();
   await page.waitForFunction(() => document.querySelector('.load-older')?.disabled);
