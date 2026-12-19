@@ -30,6 +30,7 @@ try {
       send(raw) {
         const request = JSON.parse(raw);
         setTimeout(() => {
+          if (request.method === 'thread/turns/list') return resolve(request.id, {data: [], nextCursor: null});
           if (request.method === 'thread/read') {
             pendingReads.set(request.params.threadId, () => resolve(request.id, {
               thread: {id: request.params.threadId, cwd: state.config.defaultCwd, turns: []},
