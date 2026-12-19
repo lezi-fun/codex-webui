@@ -1,4 +1,4 @@
-export const DEFAULT_TURN_PAGE_SIZE = 20;
+export const DEFAULT_TURN_PAGE_SIZE = 5;
 
 export function createLatestRequestGate() {
   let generation = 0;

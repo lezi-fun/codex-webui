@@ -4,6 +4,9 @@ export const LOCALE_PREFERENCES = Object.freeze(["system", "zh-CN", "en"]);
 const ZH_CN = Object.create(null);
 
 Object.assign(ZH_CN, {
+  "Load earlier messages": "加载更早的消息",
+  "Loading earlier messages…": "正在加载更早的消息…",
+  "Could not load earlier messages": "加载更早的消息失败，请重试",
   "Log in": "登录",
   "Log out": "退出登录",
   "Password": "密码",
