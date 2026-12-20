@@ -3,7 +3,7 @@ import { DEFAULT_TURN_PAGE_SIZE, applyComposerSuggestion, createLatestRequestGat
 
 describe("conversation turn window", () => {
   test("uses a small default page for fast first paint", () => {
-    expect(DEFAULT_TURN_PAGE_SIZE).toBe(20);
+    expect(DEFAULT_TURN_PAGE_SIZE).toBe(5);
   });
 
   test("opens a long conversation with only the newest turns", () => {

@@ -586,6 +586,9 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .side-panel-terminal,.side-task-panel{min-height:0;flex:1;background:var(--app-panel)}
 .side-panel-terminal[hidden],.side-task-panel[hidden]{display:none}
 .side-terminal-host{height:100%;padding:7px 8px;background:var(--app-panel)}
+.history-scope{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;padding:8px;color:var(--app-text-secondary);font-size:12px}
+.history-scope button{color:var(--app-text);text-decoration:underline;text-underline-offset:3px}
+.history-scope button:disabled{opacity:.65;cursor:progress}
 .side-task-panel{overflow:auto;padding:8px}
 .side-task-list{display:flex;flex-direction:column;gap:6px}
 .side-task-empty{padding:26px 16px;text-align:center;color:var(--app-text-tertiary);font-size:12px;line-height:18px}
