@@ -28,6 +28,7 @@ try {
     ]
   });
   const delayed = Promise.withResolvers();
+  const resume = Promise.withResolvers();
   let failOnce = true;
   await page.routeWebSocket('**/ws', socket => {
     socket.onMessage(raw => {
@@ -36,9 +37,11 @@ try {
       const fail = () => socket.send(JSON.stringify({ type: 'rpc/error', id, error: 'History unavailable' }));
       const { threadId, cursor } = params;
       const fixture = n => turn(n, threadId === 'panels');
-      if (method === 'thread/read') {
+      if (method === 'thread/resume' && threadId === 'returning') {
+        resume.resolve(() => reply({ thread: { id: threadId, name: 'Stale title' } }));
+      } else if (method === 'thread/read') {
         calls.push(params);
-        reply({ thread: { id: threadId, turns: params.includeTurns ? [turn(1)] : [] } });
+        reply({ thread: { id: threadId, name: threadId, turns: params.includeTurns ? [turn(1)] : [] } });
       } else if (method === 'thread/turns/list' && params.limit !== 1) {
         calls.push(params);
         if (threadId === 'legacy') return fail();
@@ -148,17 +151,6 @@ try {
   });
   assert(Math.abs(await anchorOffset(false) - start) < 2, 'Late image shifted the reading position');
 
-  const moved = await root.evaluate(async root => {
-    root.scrollTop += 150;
-    await new Promise(resolve => requestAnimationFrame(resolve));
-    const top = root.scrollTop;
-    root.style.overflowAnchor = 'none';
-    root.querySelector('img.message-image').style.height = '100px';
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    root.style.overflowAnchor = '';
-    return root.scrollTop - top;
-  });
-  assert.equal(moved, 0, 'A user scroll must release the previous anchor');
   await page.click('#toggleSidePanel');
   await page.click('[data-side-panel-action="side-task"]');
   const scope = page.locator('#sideTaskPanel .history-scope');
@@ -166,6 +158,22 @@ try {
   await scope.getByRole('button').click();
   await scope.waitFor({ state: 'detached' });
   assert.equal(await page.locator('.history-scope').count(), 0);
+  await root.evaluate(async root => {
+    root.style.overflowAnchor = 'none';
+    root.querySelector('img.message-image').style.height = '200px';
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  assert(Math.abs(await anchorOffset(false) - start) < 2, 'Second prepend lost the first page anchor');
+  const moved = await root.evaluate(async root => {
+    root.scrollTop += 150;
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const top = root.scrollTop;
+    root.querySelector('img.message-image').style.height = '100px';
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    root.style.overflowAnchor = '';
+    return root.scrollTop - top;
+  });
+  assert.equal(moved, 0, 'A user scroll must release the previous anchor');
   assert.equal(await page.locator('#sideTaskList .side-task-card').count(), 2);
   assert.deepEqual(await page.evaluate(() => globalThis.__codexWebuiDebug.state.sideTasks.get('child')), {
     threadId: 'child', agentPath: 'ui-researcher', prompt: 'Check UI', model: 'test-model',
@@ -184,6 +192,17 @@ try {
   await root.locator('[data-turn-id="turn-3"]').waitFor();
   assert.equal((await ids()).length, 10);
   await page.click('#closeSidePanel');
+
+  assert(await open('returning'));
+  await page.fill('#prompt', 'Resume this chat');
+  await page.locator('#composer').evaluate(form => form.requestSubmit());
+  const finishResume = await resume.promise;
+  assert(await open('legacy'));
+  assert(await open('returning'));
+  finishResume();
+  await page.waitForFunction(() => !globalThis.__codexWebuiDebug.state.pending.size);
+  assert.equal(await page.evaluate(() => globalThis.__codexWebuiDebug.state.active.name), 'returning');
+  assert.equal((await ids()).length, 5);
 
   assert(await open('slow'));
   await older.click();

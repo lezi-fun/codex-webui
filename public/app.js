@@ -515,6 +515,10 @@ function stopHistoryAnchor() {
 }
 
 function preserveHistoryAnchor(root, anchor, images) {
+  if (historyAnchor && root.scrollTop === historyAnchor.scrollTop) {
+    for (const image of images) historyAnchor.observer.observe(image);
+    return historyAnchor.restore;
+  }
   stopHistoryAnchor();
   if (!anchor) return;
   const offset = () => anchor.getBoundingClientRect().top - root.getBoundingClientRect().top;
@@ -527,7 +531,7 @@ function preserveHistoryAnchor(root, anchor, images) {
     const observer = new ResizeObserver(() => {
       if (historyAnchor?.observer === observer && root.scrollTop === historyAnchor.scrollTop) restore();
     });
-    historyAnchor = {observer, scrollTop: root.scrollTop};
+    historyAnchor = {observer, restore, scrollTop: root.scrollTop};
     for (const image of images) observer.observe(image);
   }
   return restore;
@@ -980,7 +984,15 @@ function handlePromptKeydown(event) {
     $('#composer').requestSubmit();
   }
 }
-async function resumeActiveThread(){if(!state.active)return null;const threadId=state.active.id;const resumed=await rpc('thread/resume',{threadId,excludeTurns:true});if(threadId!==state.active?.id)return null;state.active={...state.active,...resumed.thread,turns:state.active.turns};renderHeader();return resumed}
+async function resumeActiveThread() {
+  if (!state.active) return null;
+  const threadId = state.active.id, generation = activeThreadSyncGeneration;
+  const resumed = await rpc('thread/resume', {threadId, excludeTurns: true});
+  if (generation !== activeThreadSyncGeneration || threadId !== state.active?.id) return null;
+  state.active = {...state.active, ...resumed.thread, turns: state.active.turns};
+  renderHeader();
+  return resumed;
+}
 const attachmentButton = document.querySelector('[data-composer-control="add"]');
 const attachmentInput = $('#composerFileInput');
 let attachmentUploadQueue = Promise.resolve();
