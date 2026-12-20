@@ -4,6 +4,7 @@ export const LOCALE_PREFERENCES = Object.freeze(["system", "zh-CN", "en"]);
 const ZH_CN = Object.create(null);
 
 Object.assign(ZH_CN, {
+  "Only loaded messages are included.": "仅显示已加载消息中的结果。",
   "Load earlier messages": "加载更早的消息",
   "Loading earlier messages…": "正在加载更早的消息…",
   "Could not load earlier messages": "加载更早的消息失败，请重试",

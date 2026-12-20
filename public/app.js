@@ -284,7 +284,12 @@ function refreshComposerPlaceholder(){const followUpType=state.active?(state.act
 function setWorkspace(path){const name=path.split('/').filter(Boolean).at(-1)||path,resolved=path.replace(/^~/,state.config.home);workspaceContextRequestGate.next();state.projectless=false;state.workspaceContext={cwd:resolved,project:name,environment:'Local',branch:null};$('#projectPath').textContent=shortPath(path);$('#projectName').textContent=name;localStorage.setItem('codex-webui-project',path);syncProjectControl();if(!state.active)showEmpty();if(!$('#summaryPanel').hidden)syncSummaryPanel();syncWorkspaceContext(resolved);if(state.connected)loadPermissionProfiles();renderSideFiles()}
 function setProjectless(){workspaceContextRequestGate.next();state.projectless=true;state.workspaceContext=null;$('#projectPath').textContent='~';$('#projectName').textContent=t('Tasks');localStorage.setItem('codex-webui-project','~');syncProjectControl();if(!state.active){$('#threadPath').textContent='';showEmpty()}if(!$('#summaryPanel').hidden)syncSummaryPanel();if(state.connected)loadPermissionProfiles();renderSideFiles()}
 function resetReviewState(){state.turnDiffs.clear();state.activeReview=null;reviewPatchState='undo';$('#reviewTab').hidden=true;if(!$('#reviewPanelContent').hidden)setSidePanelView('launcher','New tab');renderChanges()}
-function clearConversationRuntime(){historyScrollTop=0;readingHistory=false;for(const animation of state.motion.values())animation?.destroy?.();state.items.clear();state.turns.clear();state.activities.clear();state.activityItems.clear();state.sideTasks.clear();state.dividers.clear();state.motion.clear();state.requestCards.clear();renderSideTasks()}
+function clearConversationRuntime(){
+  stopHistoryAnchor();
+  clearHistoryControls();
+  historyScrollTop=0;
+  readingHistory=false;
+  for(const animation of state.motion.values())animation?.destroy?.();state.items.clear();state.turns.clear();state.activities.clear();state.activityItems.clear();state.sideTasks.clear();state.dividers.clear();state.motion.clear();state.requestCards.clear();renderSideTasks()}
 function rememberActiveThread(id){if(id)localStorage.setItem(ACTIVE_THREAD_STORAGE_KEY,String(id));else localStorage.removeItem(ACTIVE_THREAD_STORAGE_KEY)}
 function startNewTask(){
   const wasReading=Boolean(state.active||$('#conversation').getAttribute('aria-busy')==='true');
@@ -478,11 +483,54 @@ function addHistoryControl(threadId, cursor) {
   const button = document.createElement('button');
   button.className = 'load-older';
   button.type = 'button';
-  button.textContent = t('Load earlier messages');
-  const history = {threadId, cursor, button, retryRequired: false};
+  const history = {threadId, cursor, button, controls: [button], retryRequired: false};
   state.turnWindow = history;
-  button.onclick = () => loadOlderTurns(history);
   $('#conversation').prepend(button);
+  for (const target of ['#changeList', '#sideTaskList', '#summarySideTasks']) {
+    const notice = document.createElement('div');
+    notice.className = 'history-scope';
+    notice.innerHTML = '<span>Only loaded messages are included.</span><button type="button"></button>';
+    history.controls.push(notice.querySelector('button'));
+    $(target).before(notice);
+  }
+  for (const control of history.controls) control.onclick = () => loadOlderTurns(history);
+  setHistoryLoading(history, false);
+}
+
+function setHistoryLoading(history, loading) {
+  for (const control of history.controls) {
+    control.disabled = loading;
+    control.textContent = loading ? 'Loading earlier messages…' : 'Load earlier messages';
+  }
+}
+
+function clearHistoryControls() {
+  document.querySelectorAll('.history-scope').forEach(node => node.remove());
+}
+
+let historyAnchor = null;
+function stopHistoryAnchor() {
+  historyAnchor?.observer.disconnect();
+  historyAnchor = null;
+}
+
+function preserveHistoryAnchor(root, anchor, images) {
+  stopHistoryAnchor();
+  if (!anchor) return;
+  const offset = () => anchor.getBoundingClientRect().top - root.getBoundingClientRect().top;
+  const top = offset();
+  const restore = () => {
+    root.scrollTop += offset() - top;
+    if (historyAnchor) historyAnchor.scrollTop = root.scrollTop;
+  };
+  if (images.length) {
+    const observer = new ResizeObserver(() => {
+      if (historyAnchor?.observer === observer && root.scrollTop === historyAnchor.scrollTop) restore();
+    });
+    historyAnchor = {observer, scrollTop: root.scrollTop};
+    for (const image of images) observer.observe(image);
+  }
+  return restore;
 }
 
 function prependHistory(turns, history, nextCursor) {
@@ -493,23 +541,33 @@ function prependHistory(turns, history, nextCursor) {
   root.prepend(staging);
   const review = state.activeReview, newerReviews = state.turnDiffs;
   state.turnDiffs = new Map();
-  const changes = new Map(state.changes), tasks = new Map(state.sideTasks);
+  const changes = new Map(state.changes), newerTasks = state.sideTasks;
+  state.sideTasks = new Map();
   try {
     for (const turn of turns) renderTurn(turn, staging);
-    const top = anchor?.getBoundingClientRect().top;
+    const restore = preserveHistoryAnchor(root, anchor, staging.querySelectorAll('img'));
     button.after(...staging.childNodes);
     state.active.turns.unshift(...turns);
     history.cursor = nextCursor;
     if (!nextCursor) {
       button.remove();
+      clearHistoryControls();
       state.turnWindow = null;
     }
-    if (anchor) root.scrollTop += anchor.getBoundingClientRect().top - top;
+    restore?.();
   } finally {
     staging.remove();
     for (const [path, change] of changes) state.changes.set(path, change);
-    for (const [id, task] of tasks) state.sideTasks.set(id, task);
-    if (tasks.size) renderSideTasks();
+    for (const [id, newer] of newerTasks) {
+      const task = state.sideTasks.get(id);
+      if (!task) state.sideTasks.set(id, newer);
+      else {
+        for (const [key, value] of Object.entries(newer)) {
+          if (value !== '' && value != null) task[key] = value;
+        }
+      }
+    }
+    if (newerTasks.size) renderSideTasks();
     for (const [id, diff] of newerReviews) state.turnDiffs.set(id, diff);
     if (review) state.activeReview = review;
     renderChanges();
@@ -520,8 +578,7 @@ async function loadOlderTurns(history) {
   const {threadId, cursor, button} = history;
   const current = () => state.turnWindow === history && threadId === state.active?.id;
   if (button.disabled || !current()) return;
-  button.disabled = true;
-  button.textContent = t('Loading earlier messages…');
+  setHistoryLoading(history, true);
   try {
     const page = await historyPage(threadId, cursor);
     if (!current()) return;
@@ -534,8 +591,7 @@ async function loadOlderTurns(history) {
     history.retryRequired = true;
     if (!error.silentTransportSwitch) toast(t('Could not load earlier messages'));
   } finally {
-    button.disabled = false;
-    button.textContent = t('Load earlier messages');
+    setHistoryLoading(history, false);
   }
 }
 
@@ -550,6 +606,7 @@ function resumeFollowingBeforeUpdate() {
 
 $('#conversation').addEventListener('scroll', event => {
   const root = event.currentTarget, top = root.scrollTop;
+  if (historyAnchor && top !== historyAnchor.scrollTop) stopHistoryAnchor();
   if (nearConversationBottom(root)) readingHistory = false;
   else if (top < historyScrollTop) readingHistory = true;
   const history = state.turnWindow;
