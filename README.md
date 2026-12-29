@@ -35,6 +35,7 @@ Codex WebUI connects directly to `codex app-server --stdio` and exposes the loca
 - Safe Markdown, GFM, fenced code blocks, links, and KaTeX rendering
 - Project-folder picker with restricted filesystem browsing
 - Collapsible desktop sidebar (persisted locally) with one-click new-chat buttons on each project group and a known-project list in the project picker
+- Automatic thread titles via a lightweight model (`thread/sample` on the full loaded thread context, non-polluting) plus a manual per-thread title button in the sidebar
 - Codex-style sidebar account identity with display name, same-origin avatar fallback, and plan
 - Codex Desktop-style 46px header with separate Bottom Panel, Summary, and Task Side Panel controls; the Bottom Panel opens its native-style New tab launcher
 - Real Bottom Panel PTY terminal powered by xterm.js, with 256-color ANSI output, terminal resize, and interactive Vim/control-key support
@@ -134,6 +135,9 @@ bun run start
 | `CODEX_WEBUI_ACCESS_TOKEN` | unset | Compatibility secret for Basic/Bearer clients and browser login when no password is configured; username `codex` |
 | `CODEX_WEBUI_CWD` | repository directory | Initial Codex working directory |
 | `CODEX_WEBUI_REVIEW_ROOT` | `CODEX_WEBUI_CWD` | Exact Git root allowed for Undo/Reapply |
+| `CODEX_WEBUI_AUTO_TITLE` | `true` | Generate thread titles automatically after turn 1 and once more by turn 3 with `thread/sample`; never overwrites manual names |
+| `CODEX_WEBUI_TITLE_MODEL` | `gpt-6-luna` | Model used by automatic and manual title sampling |
+| `CODEX_WEBUI_TITLE_EFFORT` | `low` | Reasoning effort used for title sampling |
 | `CODEX_HOME` | `~/.codex` | Codex state directory containing `auth.json` |
 | `CODEX_AUTH_PATH` | `$CODEX_HOME/auth.json` | Optional explicit Codex authentication file path |
 | `PLAYWRIGHT_EXECUTABLE_PATH` | auto-detected | Optional Chrome/Edge path for browser tests |

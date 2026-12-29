@@ -908,3 +908,9 @@ body.sidebar-collapsed .sidebar-backdrop{display:none}
 .folder-known-project-copy small{font-size:11px;line-height:16px;color:var(--app-text-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .folder-known-project-check{visibility:hidden;color:var(--app-text-secondary)}
 .folder-known-project.selected .folder-known-project-check{visibility:visible}
+.thread-title-btn{display:flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--app-text-secondary);opacity:0;cursor:pointer}
+.thread-item:hover .thread-title-btn,.thread-item:focus-within .thread-title-btn,.thread-title-btn:focus-visible,.thread-title-btn[data-busy="true"]{opacity:1}
+.thread-title-btn:hover{background:var(--app-hover);color:var(--app-text)}
+.thread-title-btn .icon-slot,.thread-title-btn .icon-slot svg,.thread-title-btn>svg{width:14px;height:14px}
+.thread-title-btn.loading svg{animation:spin 1s linear infinite}
+.mobile-device .thread-title-btn{opacity:.8}
