@@ -249,6 +249,7 @@ __STYLES__
   <form method="dialog" class="folder-card">
     <div class="folder-head"><div><strong>Project</strong><span>Choose where new tasks should work.</span></div><button class="icon-button" value="cancel" aria-label="Close"><span class="icon-slot" data-icon="x"></span></button></div>
     <button type="button" class="projectless-option" id="projectlessOption"><span class="icon-slot" data-icon="messageSquare"></span><span><strong>None</strong><small>Don't work in a project</small></span><span class="projectless-check icon-slot" data-icon="check"></span></button>
+    <div class="folder-known-projects" id="folderKnownProjects" hidden></div>
     <div class="folder-path-row"><button type="button" class="icon-button" id="folderUp" title="Parent folder"><span class="icon-slot" data-icon="arrowUp"></span></button><input id="folderPathInput" spellcheck="false" autocomplete="off"><button type="button" class="folder-go" id="folderGo">Go</button></div>
     <div class="folder-list" id="folderList"><div class="list-state">Loading folders…</div></div>
     <div class="folder-actions"><span id="folderSelection">No folder selected</span><button value="cancel" class="folder-cancel">Cancel</button><button type="button" class="folder-confirm" id="folderConfirm" disabled>Use this folder</button></div>

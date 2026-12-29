@@ -34,6 +34,7 @@ Codex WebUI 直接连接 `codex app-server --stdio`，通过响应式浏览器�
 - Unified / Split Diff、自动换行、全部展开/收起、Undo 和 Reapply
 - 安全的 Markdown、GFM、代码块、链接和 KaTeX
 - 带目录边界检查的项目文件夹选择器
+- 桌面侧边栏支持折叠并记忆状态；项目分组可一键新建对话，项目选择器内置已知项目列表可直接切换
 - Codex 风格的侧栏账号身份，支持姓名、同源代理头像 fallback 和套餐
 - Codex Desktop 风格的 46px 顶栏，分别提供 Bottom Panel、Summary 和 Task Side Panel 控制；Bottom Panel 打开官方式 New tab 启动页
 - 基于 xterm.js 的真实 Bottom Panel PTY 终端，支持 256 色 ANSI、窗口尺寸同步，以及 Vim/控制键交互

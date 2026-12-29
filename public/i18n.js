@@ -32,6 +32,8 @@ Object.assign(ZH_CN, {
   "Close search": "关闭搜索",
   "Projects": "项目",
   "Project": "项目",
+  "Known projects": "已知项目",
+  "New chat in {name}": "在 {name} 中新建对话",
   "Tasks": "任务",
   "Loading conversation…": "正在加载对话…",
   "No conversation history loaded. Send a message to continue.": "暂无对话记录，发送消息即可继续。",

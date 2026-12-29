@@ -34,6 +34,7 @@ Codex WebUI connects directly to `codex app-server --stdio` and exposes the loca
 - Unified and split diff review, word wrap, expand/collapse, Undo, and Reapply
 - Safe Markdown, GFM, fenced code blocks, links, and KaTeX rendering
 - Project-folder picker with restricted filesystem browsing
+- Collapsible desktop sidebar (persisted locally) with one-click new-chat buttons on each project group and a known-project list in the project picker
 - Codex-style sidebar account identity with display name, same-origin avatar fallback, and plan
 - Codex Desktop-style 46px header with separate Bottom Panel, Summary, and Task Side Panel controls; the Bottom Panel opens its native-style New tab launcher
 - Real Bottom Panel PTY terminal powered by xterm.js, with 256-color ANSI output, terminal resize, and interactive Vim/control-key support
