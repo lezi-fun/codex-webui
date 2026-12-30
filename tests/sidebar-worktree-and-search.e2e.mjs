@@ -17,6 +17,7 @@ try {
       {id: 'm2', name: 'Worktree B task', cwd: '/workspace/wt-b', projectId: 'multi', sidebarProject: {id: 'multi', name: 'MultiProj'}, updatedAt: 20, status: {type: 'idle'}},
       {id: 'n1', name: 'Other project A', cwd: '/workspace/other-a', updatedAt: 15, status: {type: 'idle'}},
       {id: 'n2', name: 'Other project B', cwd: '/workspace/other-b', updatedAt: 10, status: {type: 'idle'}},
+      {id: 'root-t', name: 'Root directory task', cwd: '/', projectId: 'root-proj', sidebarProject: {id: 'root-proj', name: 'Root Project'}, updatedAt: 5, status: {type: 'idle'}},
     ];
     const threadById = Object.fromEntries(threads.map(t => [t.id, {...t, turns: []}]));
     state.transport = 'ws';
@@ -74,6 +75,7 @@ try {
     const entries = [...document.querySelectorAll('#folderKnownProjects .folder-known-project')].map(el => ({
       groupKey: el.dataset.groupKey || null,
       text: el.textContent.replace(/\s+/g, ' '),
+      path: el.querySelector('small')?.textContent?.trim(),
       selected: el.classList.contains('selected'),
     }));
     return {open: dialog.open, cwd: globalThis.__codexWebuiDebug.state.workspaceContext?.cwd, entries};
@@ -103,6 +105,44 @@ try {
   });
   await page.locator('#folderDialog .folder-cancel').click();
   console.log('selection in repo-c:', JSON.stringify(selectionInRepoC));
+
+  // 3b. Search filter matching only one worktree must NOT make group "+" select it silently.
+  await page.evaluate(() => {
+    const api = globalThis.__codexWebuiDebug, {state} = api;
+    state.active = null;
+    state.projectless = false;
+    state.workspaceContext = {cwd: '/workspace/unrelated', project: 'unrelated', environment: 'Local', branch: null};
+    document.querySelector('#projectPath').textContent = '/workspace/unrelated';
+    api.startNewTask();
+  });
+  await page.locator('#sidebarSearchButton').click();
+  await page.fill('#threadSearch', 'linked');
+  await page.waitForFunction(() => document.querySelectorAll('[data-project="project:proj-c"] .thread-item').length === 1);
+  await page.locator('[data-project="project:proj-c"] .sidebar-project-new').evaluate(btn => btn.click());
+  await page.waitForTimeout(200);
+  const filteredPlus = await page.evaluate(() => {
+    const entries = [...document.querySelectorAll('#folderKnownProjects .folder-known-project')]
+      .filter(el => el.dataset.groupKey === 'project:proj-c')
+      .map(el => el.querySelector('small')?.textContent?.trim());
+    return {
+      dialogOpen: document.querySelector('#folderDialog').open,
+      cwd: globalThis.__codexWebuiDebug.state.workspaceContext?.cwd,
+      paths: entries.sort(),
+    };
+  });
+  console.log('filtered group + result:', JSON.stringify(filteredPlus));
+  if (filteredPlus.dialogOpen) await page.locator('#folderDialog .folder-cancel').click();
+  await page.evaluate(() => { document.querySelector('#threadSearch').value = ''; document.querySelector('#threadSearch').dispatchEvent(new Event('input')); document.querySelector('#sidebarSearchClose')?.click(); });
+  await page.waitForTimeout(100);
+
+  // 3c. Root filesystem path "/" stays valid in picker and group "+".
+  await page.locator('#projectButton').evaluate(btn => btn.click());
+  await page.waitForTimeout(150);
+  const rootInPicker = await page.evaluate(() => [...document.querySelectorAll('#folderKnownProjects .folder-known-project small')].some(el => el.textContent === '/'));
+  await page.locator('#folderDialog .folder-cancel').click();
+  await page.locator('[data-project="project:root-proj"] .sidebar-project-new').evaluate(btn => btn.click());
+  const rootDraftCwd = await page.evaluate(() => globalThis.__codexWebuiDebug.state.workspaceContext?.cwd);
+  console.log('root path results:', JSON.stringify({rootInPicker, rootDraftCwd}));
 
   // 4. Desktop sidebar collapsed -> search expands it and filters visible rows.
   await page.locator('#toggleSidebar').click();
@@ -137,9 +177,12 @@ try {
   assert.deepEqual(preserved, {activeNull: true, cwd: '/workspace/wt-b', pathText: '/workspace/wt-b'});
   assert.equal(explicitDialog.open, true, 'group + with multiple worktrees from outside should open explicit picker');
   assert.equal(explicitDialog.cwd, '/workspace/unrelated', 'must not silently move draft to representative cwd');
-  assert(explicitDialog.entries.some(e => e.text.includes('/workspace/repo-c')) && explicitDialog.entries.some(e => e.text.includes('/workspace/repo-c-linked')), JSON.stringify(explicitDialog.entries));
+  const projCEntries = explicitDialog.entries.filter(e => e.groupKey === 'project:proj-c');
+  assert.deepEqual(projCEntries.map(e => e.path).sort(), ['/workspace/repo-c', '/workspace/repo-c-linked'], JSON.stringify(projCEntries));
   assert.deepEqual(afterExplicitPick, {dialogOpen: false, cwd: '/workspace/repo-c-linked', draftProjectId: 'proj-c'});
   assert.equal(selectionInRepoC.filter(e => e.selected).length, 1, JSON.stringify(selectionInRepoC));
+  assert.deepEqual(filteredPlus, {dialogOpen: true, cwd: '/workspace/unrelated', paths: ['/workspace/repo-c', '/workspace/repo-c-linked']});
+  assert.deepEqual({rootInPicker, rootDraftCwd}, {rootInPicker: true, rootDraftCwd: '/'});
   assert.equal(selectionInRepoC.find(e => e.selected)?.text.includes('/workspace/repo-c-linked'), true);
   assert.deepEqual(searchState, {collapsed: false, inert: false, focused: true, visibleNames: ['Worktree B task']});
   assert.deepEqual(storageFail, {collapsed: true, inert: true, expanded: 'false'});

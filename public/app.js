@@ -278,7 +278,8 @@ function togglePermissionMenu(){if($('#permissionMenu').hidden)openPermissionMen
 function choosePermissionMode(mode){closePermissionMenu();if(mode==='full-access'&&state.permissionMode!=='full-access'){pendingFullAccessAction='select';const dialog=$('#fullAccessDialog');if(!dialog.open)dialog.showModal();return}setPermissionMode(mode)}
 let folderListRequest=0;
 async function loadFolders(path=folderBrowse.path){const list=$('#folderList'),request=++folderListRequest,finish=beginPending(list);list.innerHTML='<div class="list-state inline-pending">Loading folders…</div>';try{const response=await fetch(`/api/folders?path=${encodeURIComponent(path)}`),data=await response.json();if(request!==folderListRequest)return;if(!response.ok)throw new Error(data.error||'Cannot browse folder');folderBrowse={path:data.path,parent:data.parent,selected:data.path};$('#folderPathInput').value=data.path;$('#folderSelection').textContent=data.path;$('#folderConfirm').disabled=false;$('#folderUp').disabled=!data.parent;list.innerHTML='';for(const folder of data.folders){const b=document.createElement('button');b.type='button';b.className='folder-item';b.innerHTML=`${icons.file}<span>${escapeHtml(folder.name)}</span>`;b.ondblclick=()=>loadFolders(folder.path);b.onclick=()=>{folderBrowse.selected=folder.path;$('#folderSelection').textContent=folder.path;$('#folderConfirm').disabled=false;list.querySelectorAll('.folder-item').forEach(x=>x.classList.remove('selected'));b.classList.add('selected')};list.append(b)}if(!data.folders.length)list.innerHTML='<div class="list-state">No subfolders</div>'}catch(e){if(request===folderListRequest)list.innerHTML=`<div class="list-state">${escapeHtml(e.message)}</div>`}finally{finish()}}
-function normalizeFolderPath(path){return String(path||'').replace(/^~/,state.config.home).replace(/\/+$/,'')}
+function normalizeFolderPath(path){const raw=String(path||'').replace(/^~/,state.config.home),trimmed=raw.replace(/\/+$/,'');return trimmed||(raw.startsWith('/')?'/':'')}
+function groupWorkspacePaths(groupKey){const paths=[];for(const thread of state.threads){if(sidebarProjectKey(thread)!==groupKey||!thread.cwd)continue;const p=normalizeFolderPath(thread.cwd);if(p&&!paths.includes(p))paths.push(p)}return paths}
 function currentDraftWorkspacePath(){
   if(state.projectless&&!state.active?.cwd)return '';
   return normalizeFolderPath(state.active?.cwd||state.workspaceContext?.cwd||$('#projectPath').textContent);
@@ -287,12 +288,11 @@ function knownProjectEntries(){
   const groups=new Map;
   for(const thread of state.threads){
     const key=sidebarProjectKey(thread);if(key==='__tasks__'||!thread.cwd)continue;
-    const path=String(thread.cwd).replace(/\/+$/,'');if(!path)continue;
+    const path=normalizeFolderPath(thread.cwd);if(!path)continue;
     let group=groups.get(key);
-    if(!group){group={key,name:thread.sidebarProject?.name||sidebarProjectName(key),projectId:thread.sidebarProject?.id||thread.projectId||null,paths:[]};groups.set(key,group)}
+    if(!group){if(groups.size>=40)continue;group={key,name:thread.sidebarProject?.name||sidebarProjectName(key),projectId:thread.sidebarProject?.id||thread.projectId||null,paths:[]};groups.set(key,group)}
     if(!group.projectId&&(thread.sidebarProject?.id||thread.projectId))group.projectId=thread.sidebarProject?.id||thread.projectId;
     if(!group.paths.includes(path))group.paths.push(path);
-    if(groups.size>=40)break;
   }
   const entries=[];
   for(const group of groups.values()){
@@ -344,9 +344,9 @@ function startNewTask(){
 }
 function startNewTaskInGroup(group){
   if(group.key==='__tasks__'){setProjectless();startNewTask();return}
-  const paths=(group.paths?.length?group.paths:(group.cwd?[group.cwd]:[])).map(path=>String(path).replace(/\/+$/,'')).filter(Boolean);
+  const paths=groupWorkspacePaths(group.key);
   const currentPath=currentDraftWorkspacePath();
-  const belongs=Boolean(currentPath&&(paths.includes(currentPath)||currentSidebarProjectKey()===group.key));
+  const belongs=Boolean(currentPath&&paths.includes(currentPath));
   let targetPath='';
   if(belongs)targetPath=currentPath;
   else if(paths.length===1)targetPath=paths[0];

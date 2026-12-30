@@ -59,6 +59,9 @@ export function createThreadTitleService({
   const managedTitles = new Map();
   const manualNamed = new Set();
   const turnEpoch = new Map();
+  const renameRevision = new Map();
+  const manualRequestEpoch = new Map();
+  const writeVersion = new Map();
   const autoInFlight = new Map();
   const manualInFlight = new Map();
   let autoUnavailable = false;
@@ -93,20 +96,25 @@ export function createThreadTitleService({
 
   async function writeTitle(threadId, title, guard = null) {
     if (guard && !guard()) return false;
+    const version = (writeVersion.get(threadId) || 0) + 1;
+    writeVersion.set(threadId, version);
     const previous = managedTitles.get(threadId);
     managedTitles.set(threadId, title);
     try {
       await request('thread/name/set', { threadId, name: title });
       return true;
     } catch (error) {
-      if (previous === undefined) managedTitles.delete(threadId);
-      else managedTitles.set(threadId, previous);
+      if (writeVersion.get(threadId) === version) {
+        if (previous === undefined) managedTitles.delete(threadId);
+        else managedTitles.set(threadId, previous);
+      }
       throw error;
     }
   }
 
   async function runAuto(threadId, turnId) {
     const epoch = currentEpoch(threadId);
+    const manualAtStart = manualRequestEpoch.get(threadId) || 0;
     try {
       const thread = await readThread(threadId);
       if (!thread || thread.ephemeral) { manualNamed.add(threadId); return; }
@@ -120,6 +128,7 @@ export function createThreadTitleService({
       const latest = await readThread(threadId);
       await writeTitle(threadId, title, () => {
         if (autoUnavailable || manualNamed.has(threadId) || currentEpoch(threadId) !== epoch) return false;
+        if ((manualRequestEpoch.get(threadId) || 0) !== manualAtStart || manualInFlight.has(threadId)) return false;
         return !latest?.ephemeral && cleanName(latest?.name) === initialName;
       });
     } catch (error) {
@@ -133,7 +142,7 @@ export function createThreadTitleService({
   }
 
   function scheduleAuto(threadId) {
-    if (!autoEnabled || autoUnavailable || manualNamed.has(threadId) || autoInFlight.has(threadId)) return;
+    if (!autoEnabled || autoUnavailable || manualNamed.has(threadId) || autoInFlight.has(threadId) || manualInFlight.has(threadId)) return;
     const attempts = autoAttempts.get(threadId) || 0;
     if (attempts >= 2 || attempts >= desiredAutoRuns(threadId)) return;
     const turnId = latestCompletedTurn.get(threadId);
@@ -151,10 +160,15 @@ export function createThreadTitleService({
       return Promise.resolve({ ok: false, code: 400, error: 'Invalid threadId' });
     }
     if (manualInFlight.has(threadId)) return manualInFlight.get(threadId);
+    manualRequestEpoch.set(threadId, (manualRequestEpoch.get(threadId) || 0) + 1);
+    const renameAtStart = renameRevision.get(threadId) || 0;
     const task = (async () => {
       try {
         const pendingAuto = autoInFlight.get(threadId);
         if (pendingAuto) await pendingAuto;
+        if ((renameRevision.get(threadId) || 0) !== renameAtStart) {
+          return { ok: false, code: 409, error: 'Thread was renamed during title generation' };
+        }
         const resumed = await request('thread/resume', { threadId, excludeTurns: true });
         if (resumed?.thread?.ephemeral) return { ok: false, code: 400, error: 'Ephemeral threads cannot be named' };
         const page = await request('thread/turns/list', { threadId, limit: 10, sortDirection: 'desc' });
@@ -166,8 +180,9 @@ export function createThreadTitleService({
         }
         const title = await sampleTitle({ threadId, expectedTurnId: latestTurn.id });
         if (!title) return { ok: false, code: 502, error: 'Model returned an empty title' };
-        await writeTitle(threadId, title);
-        manualNamed.delete(threadId);
+        const written = await writeTitle(threadId, title, () => (renameRevision.get(threadId) || 0) === renameAtStart);
+        if (!written) return { ok: false, code: 409, error: 'Thread was renamed during title generation' };
+        manualNamed.add(threadId);
         return { ok: true, name: title };
       } catch (error) {
         return { ok: false, code: 502, error: error?.message || String(error) };
@@ -185,7 +200,10 @@ export function createThreadTitleService({
       turnEpoch.set(threadId, currentEpoch(threadId) + 1);
     } else if (method === 'thread/name/updated') {
       const incoming = params.threadName ?? params.name;
-      if (typeof incoming === 'string' && incoming.trim() && incoming !== managedTitles.get(threadId)) manualNamed.add(threadId);
+      if (typeof incoming === 'string' && incoming.trim() && incoming !== managedTitles.get(threadId)) {
+        renameRevision.set(threadId, (renameRevision.get(threadId) || 0) + 1);
+        manualNamed.add(threadId);
+      }
       else if (!incoming) manualNamed.delete(threadId);
     } else if (method === 'turn/completed' && autoEnabled && params?.turn?.status === 'completed' && typeof params?.turn?.id === 'string') {
       completedTurns.set(threadId, (completedTurns.get(threadId) || 0) + 1);

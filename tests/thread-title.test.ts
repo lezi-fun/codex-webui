@@ -151,6 +151,7 @@ describe("thread title generation", () => {
   test("ignores failed/interrupted turns and ephemeral threads for auto titles", async () => {
     const samples: any[] = [];
     const service = createThreadTitleService({
+      autoEnabled: true,
       request: async (method: string, params: any) => {
         if (method === "thread/read") return { thread: { id: params.threadId, name: null, ephemeral: params.threadId === "eph" } };
         if (method === "thread/sample") { samples.push(params); return { text: "标题" }; }
@@ -194,7 +195,7 @@ describe("thread title generation", () => {
     expect(r1).toEqual({ ok: true, name: "Manual final title" });
     expect(r2).toEqual({ ok: true, name: "Manual final title" });
     expect(sampleCount).toBe(2);
-    expect(sets.map(s => s.name)).toEqual(["Auto title", "Manual final title"]);
+    expect(sets.map(s => s.name)).toEqual(["Manual final title"]); // superseded auto write is skipped when manual is queued
   });
 
   test("epoch is rechecked immediately before writeTitle after final readThread", async () => {
@@ -280,5 +281,132 @@ describe("thread title generation", () => {
       await settle();
       expect(sampleCalls).toBe(1);
     }
+  });
+
+  test("defaults autoEnabled to false (opt-in) at service level", async () => {
+    let samples = 0;
+    const service = createThreadTitleService({
+      request: async (method: string) => { if (method === "thread/sample") samples++; return { text: "title" }; },
+    });
+    service.handleNotification("turn/completed", { threadId: "t", turn: { id: "t1", status: "completed" } });
+    await settle();
+    expect(samples).toBe(0);
+  });
+
+  test("manual request preempts queued third-turn auto retry and stays final even when auto retry started concurrently", async () => {
+    let currentName: string | null = null;
+    const sets: string[] = [];
+    const sampledIds: string[] = [];
+    let sample0Resolved = false;
+    let postSample0Reads = 0;
+    const sample0Gate = deferred<{ text: string }>();
+    const auto2ReadGate = deferred<any>();
+
+    const request = async (method: string, params: any) => {
+      if (method === "thread/read") {
+        if (!sample0Resolved) return { thread: { id: params.threadId, name: currentName } };
+        postSample0Reads++;
+        if (postSample0Reads === 1) return { thread: { id: params.threadId, name: currentName } };
+        if (postSample0Reads === 2) return auto2ReadGate.promise;
+        return { thread: { id: params.threadId, name: currentName } };
+      }
+      if (method === "thread/resume") return { thread: { id: params.threadId, name: currentName, ephemeral: false } };
+      if (method === "thread/turns/list") return { data: [{ id: "manual-target-turn", status: "completed" }] };
+      if (method === "thread/sample") {
+        sampledIds.push(params.expectedTurnId);
+        if (params.expectedTurnId === "t1") {
+          return sample0Gate.promise.then(v => { sample0Resolved = true; return v; });
+        }
+        if (params.expectedTurnId === "manual-target-turn") return { text: "Manual title" };
+        return { text: "Late auto title" };
+      }
+      if (method === "thread/name/set") { sets.push(params.name); currentName = params.name; return {}; }
+      return {};
+    };
+
+    const service = createThreadTitleService({ request, autoEnabled: true });
+    service.handleNotification("turn/completed", { threadId: "t", turn: { id: "t1", status: "completed" } });
+    await settle();
+    expect(sampledIds).toEqual(["t1"]);
+    const manualPromise = service.generateManual("t");
+    service.handleNotification("turn/completed", { threadId: "t", turn: { id: "t2", status: "completed" } });
+    service.handleNotification("turn/completed", { threadId: "t", turn: { id: "t3", status: "completed" } });
+    sample0Gate.resolve({ text: "Early auto title" });
+
+    const manualResult = await Promise.race([
+      manualPromise,
+      new Promise(resolve => setTimeout(() => resolve({ timeout: true }), 500)),
+    ]);
+    expect(manualResult).toEqual({ ok: true, name: "Manual title" });
+
+    auto2ReadGate.resolve({ thread: { id: "t", name: currentName } });
+    await settle();
+
+    expect(currentName).toBe("Manual title");
+    expect(sets.at(-1)).toBe("Manual title");
+    expect(sampledIds).toEqual(["t1", "manual-target-turn"]);
+
+    service.handleNotification("turn/completed", { threadId: "t", turn: { id: "t4", status: "completed" } });
+    await settle();
+    expect(currentName).toBe("Manual title");
+  });
+
+  test("auto work does not start while manual name write is pending, and late auto never overwrites manual", async () => {
+    let nameWriteGate = deferred<any>();
+    let currentName: string | null = null;
+    const sampleTurns: string[] = [];
+    const request = async (method: string, params: any) => {
+      if (method === "thread/read") return { thread: { id: params.threadId, name: currentName } };
+      if (method === "thread/resume") return { thread: { id: params.threadId, name: currentName, ephemeral: false } };
+      if (method === "thread/turns/list") return { data: [{ id: "t1", status: "completed" }] };
+      if (method === "thread/sample") { sampleTurns.push(params.expectedTurnId); return { text: params.threadId === "t" && sampleTurns.length === 1 ? "Manual title" : "Auto title" }; }
+      if (method === "thread/name/set") {
+        if (params.name === "Manual title") await nameWriteGate.promise;
+        currentName = params.name;
+        return {};
+      }
+      return {};
+    };
+    const service = createThreadTitleService({ request, autoEnabled: true });
+    const manualP = service.generateManual("t");
+    await settle();
+    // Manual is inside thread/name/set; fire turn 1 completion which would otherwise trigger auto sample.
+    service.handleNotification("turn/completed", { threadId: "t", turn: { id: "t1", status: "completed" } });
+    await settle();
+    nameWriteGate.resolve({});
+    const res = await manualP;
+    expect(res).toEqual({ ok: true, name: "Manual title" });
+    await settle();
+    expect(sampleTurns).toEqual(["t1"]);
+    expect(currentName).toBe("Manual title");
+  });
+
+  test("external rename arriving during manual sample is not overwritten and keeps manualNamed protection", async () => {
+    const sampleGate = deferred<{ text: string }>();
+    let currentName: string | null = "Old name";
+    const sets: string[] = [];
+    let sampleCalls = 0;
+    const request = async (method: string, params: any) => {
+      if (method === "thread/read") return { thread: { id: params.threadId, name: currentName } };
+      if (method === "thread/resume") return { thread: { id: params.threadId, name: currentName, ephemeral: false } };
+      if (method === "thread/turns/list") return { data: [{ id: "t1", status: "completed" }] };
+      if (method === "thread/sample") { sampleCalls++; if (sampleCalls === 1) return sampleGate.promise; return { text: "Should not overwrite external" }; }
+      if (method === "thread/name/set") { sets.push(params.name); currentName = params.name; return {}; }
+      return {};
+    };
+    const service = createThreadTitleService({ request, autoEnabled: true });
+    const manualP = service.generateManual("t");
+    await settle();
+    currentName = "External rename";
+    service.handleNotification("thread/name/updated", { threadId: "t", threadName: "External rename" });
+    sampleGate.resolve({ text: "Stale manual sample" });
+    const res = await manualP;
+    expect(res.ok).toBe(false);
+    expect(currentName).toBe("External rename");
+    expect(sets).toEqual([]);
+
+    service.handleNotification("turn/completed", { threadId: "t", turn: { id: "t2", status: "completed" } });
+    await settle();
+    expect(currentName).toBe("External rename");
   });
 });
