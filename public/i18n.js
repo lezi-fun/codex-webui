@@ -37,6 +37,7 @@ Object.assign(ZH_CN, {
   "Regenerate title": "重新生成标题",
   "Could not generate title": "无法生成标题",
   "New chat in {name}": "在 {name} 中新建对话",
+  "Choose a worktree for {name}": "请为 {name} 选择工作目录（worktree）",
   "Tasks": "任务",
   "Loading conversation…": "正在加载对话…",
   "No conversation history loaded. Send a message to continue.": "暂无对话记录，发送消息即可继续。",

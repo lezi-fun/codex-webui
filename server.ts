@@ -75,7 +75,7 @@ const threadTitles = createThreadTitleService({
   request,
   model: process.env.CODEX_WEBUI_TITLE_MODEL || undefined,
   effort: process.env.CODEX_WEBUI_TITLE_EFFORT || undefined,
-  autoEnabled: process.env.CODEX_WEBUI_AUTO_TITLE !== "false",
+  autoEnabled: process.env.CODEX_WEBUI_AUTO_TITLE === "true",
   logger: message => console.warn(`[codex-webui][title] ${message}`),
 });
 
@@ -540,8 +540,12 @@ const server = createServer(async (req, res) => {
     if (req.method !== "POST") return reply(405, { error: "Method not allowed" });
     let payload: any;
     try { payload = await readJsonBody(req); } catch { return reply(400, { error: "Invalid JSON payload" }); }
-    const result = await threadTitles.generateManual(payload?.threadId);
-    return reply(result.ok ? 200 : (result.code || 500), result.ok ? { name: result.name } : { error: result.error });
+    try {
+      const result = await threadTitles.generateManual(payload?.threadId);
+      return reply(result.ok ? 200 : (result.code || 500), result.ok ? { name: result.name } : { error: result.error });
+    } catch (error) {
+      return reply(502, { error: error instanceof Error ? error.message : String(error) });
+    }
   }
   if (url.pathname === "/api/events") {
     if (req.method !== "GET") {

@@ -17,38 +17,59 @@ export function sanitizeTitle(text) {
   const rawLine = text.split(/\r?\n/).map(line => line.trim()).find(line => /[\p{L}\p{N}]/u.test(line));
   if (!rawLine) return '';
   let line = rawLine.replace(/^#+\s*/, '').trim();
-  line = line.replace(/^(?:标题|题目|title)\s*[:：—-]\s*/i, '').trim();
-  line = line.replace(/\s+/g, ' ').replace(/[。.!！?？,，;；:：]+$/g, '').trim();
   let changed = true;
   while (changed) {
     changed = false;
+    const unprefixed = line.replace(/^(?:标题|题目|title)\s*[:：—-]\s*/i, '').trim();
+    if (unprefixed !== line) { line = unprefixed; changed = true; }
     for (const [open, close] of QUOTE_PAIRS) {
       if (line.length > open.length + close.length && line.startsWith(open) && line.endsWith(close)) {
-        line = line.slice(open.length, -close.length).replace(/[。.!！?？,，;；:：]+$/g, '').trim();
+        line = line.slice(open.length, -close.length).trim();
         changed = true;
       }
     }
+    const stripped = line.replace(/[。.!！?？,，;；:：]+$/g, '').trim();
+    if (stripped !== line) { line = stripped; changed = true; }
   }
   if (!line || /^(?:标题|题目|title)$/i.test(line)) return '';
   return Array.from(line).slice(0, MAX_TITLE_LENGTH).join('').trim();
+}
+
+function cleanName(value) {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function isUnavailableError(error) {
+  const message = String(error?.message || error || '');
+  return /unknown variant\s+[`'"]?thread\/sample|method not found|unknown method|experimentalApi/i.test(message)
+    || /thread\/sample.*(?:not supported|unsupported|unavailable)/i.test(message)
+    || /model\b.*(?:not found|does not exist|not available|unavailable|unsupported)|invalid model|model_not_found/i.test(message);
 }
 
 export function createThreadTitleService({
   request,
   model = DEFAULT_TITLE_MODEL,
   effort = DEFAULT_TITLE_EFFORT,
-  autoEnabled = true,
+  autoEnabled = false,
   logger = () => {},
 } = {}) {
   const autoAttempts = new Map();
   const completedTurns = new Map();
+  const latestCompletedTurn = new Map();
   const managedTitles = new Map();
   const manualNamed = new Set();
   const turnEpoch = new Map();
-  const inFlight = new Map();
+  const autoInFlight = new Map();
+  const manualInFlight = new Map();
+  let autoUnavailable = false;
 
   function currentEpoch(threadId) {
     return turnEpoch.get(threadId) || 0;
+  }
+
+  function desiredAutoRuns(threadId) {
+    const completed = completedTurns.get(threadId) || 0;
+    return (completed >= 1 ? 1 : 0) + (completed >= 3 ? 1 : 0);
   }
 
   async function readThread(threadId) {
@@ -70,11 +91,13 @@ export function createThreadTitleService({
     return sanitizeTitle(result?.text);
   }
 
-  async function writeTitle(threadId, title) {
+  async function writeTitle(threadId, title, guard = null) {
+    if (guard && !guard()) return false;
     const previous = managedTitles.get(threadId);
     managedTitles.set(threadId, title);
     try {
       await request('thread/name/set', { threadId, name: title });
+      return true;
     } catch (error) {
       if (previous === undefined) managedTitles.delete(threadId);
       else managedTitles.set(threadId, previous);
@@ -83,48 +106,65 @@ export function createThreadTitleService({
   }
 
   async function runAuto(threadId, turnId) {
-    const attempts = autoAttempts.get(threadId) || 0;
-    if (manualNamed.has(threadId)) return;
-    autoAttempts.set(threadId, attempts + 1);
     const epoch = currentEpoch(threadId);
     try {
       const thread = await readThread(threadId);
       if (!thread || thread.ephemeral) { manualNamed.add(threadId); return; }
-      const currentName = typeof thread.name === 'string' && thread.name.trim() ? thread.name.trim() : null;
-      if (manualNamed.has(threadId) || (currentName && currentName !== managedTitles.get(threadId))) {
+      const initialName = cleanName(thread.name);
+      if (manualNamed.has(threadId) || (initialName && initialName !== managedTitles.get(threadId))) {
         manualNamed.add(threadId);
         return;
       }
       const title = await sampleTitle({ threadId, expectedTurnId: turnId });
       if (!title) return;
-      if (manualNamed.has(threadId) || currentEpoch(threadId) !== epoch) return;
       const latest = await readThread(threadId);
-      const latestName = typeof latest?.name === 'string' && latest.name.trim() ? latest.name.trim() : null;
-      if (latest?.ephemeral || latestName !== currentName || manualNamed.has(threadId)) {
-        if (latestName && latestName !== managedTitles.get(threadId)) manualNamed.add(threadId);
-        return;
-      }
-      await writeTitle(threadId, title);
+      await writeTitle(threadId, title, () => {
+        if (autoUnavailable || manualNamed.has(threadId) || currentEpoch(threadId) !== epoch) return false;
+        return !latest?.ephemeral && cleanName(latest?.name) === initialName;
+      });
     } catch (error) {
-      logger(`auto title skipped for ${threadId}: ${error?.message || error}`);
+      if (isUnavailableError(error)) {
+        autoUnavailable = true;
+        logger(`automatic title sampling disabled: ${error?.message || error}`);
+      } else {
+        logger(`auto title skipped for ${threadId}: ${error?.message || error}`);
+      }
     }
   }
 
-  async function generateManual(threadId) {
+  function scheduleAuto(threadId) {
+    if (!autoEnabled || autoUnavailable || manualNamed.has(threadId) || autoInFlight.has(threadId)) return;
+    const attempts = autoAttempts.get(threadId) || 0;
+    if (attempts >= 2 || attempts >= desiredAutoRuns(threadId)) return;
+    const turnId = latestCompletedTurn.get(threadId);
+    if (!turnId) return;
+    autoAttempts.set(threadId, attempts + 1);
+    const task = runAuto(threadId, turnId).finally(() => {
+      if (autoInFlight.get(threadId) === task) autoInFlight.delete(threadId);
+      scheduleAuto(threadId);
+    });
+    autoInFlight.set(threadId, task);
+  }
+
+  function generateManual(threadId) {
     if (typeof threadId !== 'string' || !threadId.trim() || threadId.length > 200) {
-      return { ok: false, code: 400, error: 'Invalid threadId' };
+      return Promise.resolve({ ok: false, code: 400, error: 'Invalid threadId' });
     }
-    if (inFlight.has(threadId)) return inFlight.get(threadId);
+    if (manualInFlight.has(threadId)) return manualInFlight.get(threadId);
     const task = (async () => {
       try {
+        const pendingAuto = autoInFlight.get(threadId);
+        if (pendingAuto) await pendingAuto;
         const resumed = await request('thread/resume', { threadId, excludeTurns: true });
         if (resumed?.thread?.ephemeral) return { ok: false, code: 400, error: 'Ephemeral threads cannot be named' };
         const page = await request('thread/turns/list', { threadId, limit: 10, sortDirection: 'desc' });
         const turns = Array.isArray(page?.data) ? page.data : [];
-        const target = turns.find(turn => turn?.status === 'completed')
-          || turns.find(turn => turn?.id && !['inProgress', 'in_progress', 'running'].includes(turn?.status));
-        if (!target?.id) return { ok: false, code: 409, error: 'No completed turn to summarize yet' };
-        const title = await sampleTitle({ threadId, expectedTurnId: target.id });
+        const latestTurn = turns.find(turn => turn?.id);
+        if (!latestTurn) return { ok: false, code: 409, error: 'No turns to summarize yet' };
+        if (['inProgress', 'in_progress', 'running'].includes(latestTurn.status)) {
+          return { ok: false, code: 409, error: 'Latest turn is still running' };
+        }
+        const title = await sampleTitle({ threadId, expectedTurnId: latestTurn.id });
         if (!title) return { ok: false, code: 502, error: 'Model returned an empty title' };
         await writeTitle(threadId, title);
         manualNamed.delete(threadId);
@@ -133,30 +173,24 @@ export function createThreadTitleService({
         return { ok: false, code: 502, error: error?.message || String(error) };
       }
     })();
-    inFlight.set(threadId, task);
-    try { return await task; }
-    finally { if (inFlight.get(threadId) === task) inFlight.delete(threadId); }
+    const wrapped = task.finally(() => { if (manualInFlight.get(threadId) === wrapped) manualInFlight.delete(threadId); });
+    manualInFlight.set(threadId, wrapped);
+    return wrapped;
   }
 
   function handleNotification(method, params = {}) {
     const threadId = params?.threadId;
     if (typeof threadId !== 'string' || !threadId) return;
-    if (method === 'turn/started') turnEpoch.set(threadId, currentEpoch(threadId) + 1);
-    else if (method === 'thread/name/updated') {
+    if (method === 'turn/started') {
+      turnEpoch.set(threadId, currentEpoch(threadId) + 1);
+    } else if (method === 'thread/name/updated') {
       const incoming = params.threadName ?? params.name;
       if (typeof incoming === 'string' && incoming.trim() && incoming !== managedTitles.get(threadId)) manualNamed.add(threadId);
       else if (!incoming) manualNamed.delete(threadId);
     } else if (method === 'turn/completed' && autoEnabled && params?.turn?.status === 'completed' && typeof params?.turn?.id === 'string') {
-      const completed = (completedTurns.get(threadId) || 0) + 1;
-      completedTurns.set(threadId, completed);
-      const attempts = autoAttempts.get(threadId) || 0;
-      const shouldTrigger = (attempts === 0) || (completed >= 3 && attempts === 1);
-      if (!shouldTrigger || manualNamed.has(threadId) || inFlight.has(threadId)) return;
-      const turnId = params.turn.id;
-      const task = runAuto(threadId, turnId).finally(() => {
-        if (inFlight.get(threadId) === task) inFlight.delete(threadId);
-      });
-      inFlight.set(threadId, task);
+      completedTurns.set(threadId, (completedTurns.get(threadId) || 0) + 1);
+      latestCompletedTurn.set(threadId, params.turn.id);
+      scheduleAuto(threadId);
     }
   }
 
