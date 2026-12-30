@@ -881,3 +881,36 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   /* Indicators remain as static shapes and localized status text. */
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+.mobile-sidebar-toggle{display:grid;flex:none}
+.sidebar{overflow:hidden}
+body.sidebar-collapsed{--sidebar-w:0px}
+body.sidebar-collapsed .topbar{grid-template-columns:auto minmax(0,1fr) auto}
+body.sidebar-collapsed .sidebar>div{opacity:0;pointer-events:none}
+body.sidebar-collapsed .sidebar-backdrop{display:none}
+.sidebar-project-group{position:relative}
+.sidebar-project-new{position:absolute;top:3px;right:6px;z-index:1;width:24px;height:24px;display:grid;place-items:center;border-radius:7px;color:var(--app-text-secondary);opacity:0;transition:opacity .12s}
+.sidebar-project-new .icon-slot,.sidebar-project-new .icon-slot svg{width:14px;height:14px;min-width:14px}
+.sidebar-project-new:hover{background:var(--app-hover);color:var(--app-text)}
+.sidebar-project-group:hover .sidebar-project-new,.sidebar-project-group:focus-within .sidebar-project-new,.sidebar-project-new:focus-visible{opacity:1}
+.sidebar-project-group:hover .sidebar-project-chevron,.sidebar-project-group:focus-within .sidebar-project-chevron{opacity:0}
+.mobile-device .sidebar-project-new{right:22px;opacity:1}
+.mobile-device .sidebar-project-row{padding-right:44px}
+.mobile-device .sidebar-project-group:hover .sidebar-project-chevron{opacity:.65}
+.mobile-device .sidebar-project-row[aria-expanded=true]:hover .sidebar-project-chevron{opacity:1}
+.folder-known-projects{margin:4px 10px 4px;padding:2px 0 8px;border-bottom:1px solid var(--border);max-height:196px;overflow-y:auto;flex:0 1 auto}
+.folder-known-projects[hidden]{display:none}
+.folder-known-projects-title{padding:4px 10px 6px;color:var(--faint);font-size:11px;font-weight:500}
+.folder-known-project{width:100%;display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;color:var(--app-text);text-align:left}
+.folder-known-project:hover,.folder-known-project.selected{background:var(--app-hover)}
+.folder-known-project>.icon-slot{width:16px;height:16px;min-width:16px;color:var(--app-text-secondary)}
+.folder-known-project-copy{min-width:0;flex:1;display:flex;flex-direction:column}
+.folder-known-project-copy strong{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folder-known-project-copy small{font-size:11px;line-height:16px;color:var(--app-text-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folder-known-project-check{visibility:hidden;color:var(--app-text-secondary)}
+.folder-known-project.selected .folder-known-project-check{visibility:visible}
+.thread-title-btn{display:flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--app-text-secondary);opacity:0;cursor:pointer}
+.thread-item:hover .thread-title-btn,.thread-item:focus-within .thread-title-btn,.thread-title-btn:focus-visible,.thread-title-btn[data-busy="true"]{opacity:1}
+.thread-title-btn:hover{background:var(--app-hover);color:var(--app-text)}
+.thread-title-btn .icon-slot,.thread-title-btn .icon-slot svg,.thread-title-btn>svg{width:14px;height:14px}
+.thread-title-btn.loading svg{animation:spin 1s linear infinite}
+.mobile-device .thread-title-btn{opacity:.8}

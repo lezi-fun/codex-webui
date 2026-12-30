@@ -34,6 +34,8 @@ Codex WebUI connects directly to `codex app-server --stdio` and exposes the loca
 - Unified and split diff review, word wrap, expand/collapse, Undo, and Reapply
 - Safe Markdown, GFM, fenced code blocks, links, and KaTeX rendering
 - Project-folder picker with restricted filesystem browsing
+- Collapsible desktop sidebar (persisted locally) with one-click new-chat buttons on each project group and a known-project list in the project picker that preserves the current worktree or asks explicitly when a project spans multiple worktrees
+- Opt-in automatic thread titles via a lightweight model (`CODEX_WEBUI_AUTO_TITLE=true`, `thread/sample` on the full loaded thread context without polluting it), plus an always-available per-thread title button in the sidebar
 - Codex-style sidebar account identity with display name, same-origin avatar fallback, and plan
 - Codex Desktop-style 46px header with separate Bottom Panel, Summary, and Task Side Panel controls; the Bottom Panel opens its native-style New tab launcher
 - Real Bottom Panel PTY terminal powered by xterm.js, with 256-color ANSI output, terminal resize, and interactive Vim/control-key support
@@ -133,6 +135,9 @@ bun run start
 | `CODEX_WEBUI_ACCESS_TOKEN` | unset | Compatibility secret for Basic/Bearer clients and browser login when no password is configured; username `codex` |
 | `CODEX_WEBUI_CWD` | repository directory | Initial Codex working directory |
 | `CODEX_WEBUI_REVIEW_ROOT` | `CODEX_WEBUI_CWD` | Exact Git root allowed for Undo/Reapply |
+| `CODEX_WEBUI_AUTO_TITLE` | `false` | Opt in to automatic `thread/sample` title generation (after turn 1 and once more by turn 3); manual sidebar button works regardless |
+| `CODEX_WEBUI_TITLE_MODEL` | `gpt-6-luna` | Model used by automatic and manual title sampling |
+| `CODEX_WEBUI_TITLE_EFFORT` | `low` | Reasoning effort used for title sampling |
 | `CODEX_HOME` | `~/.codex` | Codex state directory containing `auth.json` |
 | `CODEX_AUTH_PATH` | `$CODEX_HOME/auth.json` | Optional explicit Codex authentication file path |
 | `PLAYWRIGHT_EXECUTABLE_PATH` | auto-detected | Optional Chrome/Edge path for browser tests |

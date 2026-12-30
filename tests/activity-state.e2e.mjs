@@ -93,10 +93,28 @@ const workingThreads=await page.evaluate(()=>{
 });
 if(Object.values(workingThreads).some(value=>!value))throw new Error(`Background thread activity did not follow live events: ${JSON.stringify(workingThreads)}`);
 
-const sidebar=await page.evaluate(()=>{
+const sidebarBefore=await page.evaluate(()=>{
   const node=document.querySelector('#sidebar'),rect=node.getBoundingClientRect();
   return{visible:rect.width>0,x:rect.x,position:getComputedStyle(node).position,inert:node.inert,toggle:document.querySelector('#toggleSidebar').getClientRects().length>0,backdrop:document.querySelector('#sidebarBackdrop').getClientRects().length>0};
 });
+await page.click('#toggleSidebar');
+await page.waitForFunction(()=>document.querySelector('#sidebar').getBoundingClientRect().width<1);
+const sidebarCollapsed=await page.evaluate(()=>({
+  collapsed:document.body.classList.contains('sidebar-collapsed'),
+  inert:document.querySelector('#sidebar').inert,
+  expanded:document.querySelector('#toggleSidebar').getAttribute('aria-expanded'),
+}));
+await page.reload({waitUntil:'networkidle'});
+await page.waitForFunction(()=>globalThis.__codexWebuiDebug);
+const sidebarPersisted=await page.evaluate(()=>document.body.classList.contains('sidebar-collapsed'));
+await page.click('#toggleSidebar');
+await page.waitForFunction(()=>document.querySelector('#sidebar').getBoundingClientRect().width>200);
+const sidebarRestored=await page.evaluate(()=>({
+  collapsed:document.body.classList.contains('sidebar-collapsed'),
+  inert:document.querySelector('#sidebar').inert,
+  expanded:document.querySelector('#toggleSidebar').getAttribute('aria-expanded'),
+}));
+const sidebar={...sidebarBefore,collapsed:sidebarCollapsed,persisted:sidebarPersisted,restored:sidebarRestored};
 
 console.log(JSON.stringify({reasoning,groupPersistence,reloadPersistenceBefore,reloadPersistenceAfter,threadRestore,sidebar,errors},null,2));
 await browser.close();
@@ -108,5 +126,5 @@ if(!groupPersistence.firstOpen||groupPersistence.storageValue!=='open'||!groupPe
 if(!reloadPersistenceBefore.groupOpen||reloadPersistenceBefore.itemExpanded!=='true'||reloadPersistenceBefore.groupStored!=='open'||reloadPersistenceBefore.itemStored!=='open'||!reloadPersistenceBefore.sidebarVisible)throw new Error(`Activity expansion must persist before reload: ${JSON.stringify(reloadPersistenceBefore)}`);
 if(!reloadPersistenceAfter.groupOpen||reloadPersistenceAfter.itemExpanded!=='true'||!reloadPersistenceAfter.outputVisible||!reloadPersistenceAfter.sidebarVisible)throw new Error(`Activity expansion and the persistent in-flow sidebar must survive a real reload: ${JSON.stringify(reloadPersistenceAfter)}`);
 if(threadRestore.activeId!=='remembered-thread'||threadRestore.storedId!=='remembered-thread'||threadRestore.heading!=='Remembered task'||threadRestore.selected!=='remembered-thread')throw new Error(`The selected thread must restore on bootstrap: ${JSON.stringify(threadRestore)}`);
-if(!sidebar.visible||Math.abs(sidebar.x)>1||sidebar.position!=='static'||sidebar.inert||sidebar.toggle||sidebar.backdrop)throw new Error(`The sidebar must remain an always-visible in-flow column: ${JSON.stringify(sidebar)}`);
+if(!sidebar.visible||Math.abs(sidebar.x)>1||sidebar.position!=='static'||sidebar.inert||!sidebar.toggle||sidebar.backdrop||!sidebar.collapsed.collapsed||!sidebar.collapsed.inert||sidebar.collapsed.expanded!=='false'||!sidebar.persisted||sidebar.restored.collapsed||sidebar.restored.inert||sidebar.restored.expanded!=='true')throw new Error(`The sidebar must start as an in-flow column and toggle/collapse persistently on desktop: ${JSON.stringify(sidebar)}`);
 if(errors.length)throw new Error(`Browser errors: ${errors.join('; ')}`);

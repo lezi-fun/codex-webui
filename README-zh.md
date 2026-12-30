@@ -34,6 +34,8 @@ Codex WebUI 直接连接 `codex app-server --stdio`，通过响应式浏览器�
 - Unified / Split Diff、自动换行、全部展开/收起、Undo 和 Reapply
 - 安全的 Markdown、GFM、代码块、链接和 KaTeX
 - 带目录边界检查的项目文件夹选择器
+- 桌面侧边栏支持折叠并记忆状态；项目分组可一键新建对话，项目选择器内置已知项目列表可直接切换；多 worktree 项目保留当前工作目录或显式列出供选择
+- 可通过轻量模型基于完整上下文自动生成会话标题（默认关闭，设 `CODEX_WEBUI_AUTO_TITLE=true` 开启；`thread/sample` 旁路采样不写入源会话历史），侧栏同时始终提供单会话手动生成/重新生成标题按钮
 - Codex 风格的侧栏账号身份，支持姓名、同源代理头像 fallback 和套餐
 - Codex Desktop 风格的 46px 顶栏，分别提供 Bottom Panel、Summary 和 Task Side Panel 控制；Bottom Panel 打开官方式 New tab 启动页
 - 基于 xterm.js 的真实 Bottom Panel PTY 终端，支持 256 色 ANSI、窗口尺寸同步，以及 Vim/控制键交互
@@ -127,6 +129,9 @@ bun run start
 | `CODEX_WEBUI_ACCESS_TOKEN` | 未设置 | Basic/Bearer 客户端兼容密钥；未配置密码时也可用于浏览器登录，用户名为 `codex` |
 | `CODEX_WEBUI_CWD` | 仓库目录 | Codex 初始工作目录 |
 | `CODEX_WEBUI_REVIEW_ROOT` | 与 `CODEX_WEBUI_CWD` 相同 | 允许 Undo/Reapply 的精确 Git 根目录 |
+| `CODEX_WEBUI_AUTO_TITLE` | `false` | 选择开启自动 `thread/sample` 标题生成（第 1 轮和累计第 3 轮后最多各一次）；手动按钮始终可用 |
+| `CODEX_WEBUI_TITLE_MODEL` | `gpt-6-luna` | 自动与手动生成标题所用的轻量模型 |
+| `CODEX_WEBUI_TITLE_EFFORT` | `low` | 生成标题时的推理强度 |
 | `CODEX_HOME` | `~/.codex` | 包含 `auth.json` 的 Codex 状态目录 |
 | `CODEX_AUTH_PATH` | `$CODEX_HOME/auth.json` | 可选的 Codex 认证文件精确路径 |
 | `PLAYWRIGHT_EXECUTABLE_PATH` | 自动检测 | 浏览器测试可选的 Chrome/Edge 路径 |

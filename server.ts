@@ -18,6 +18,7 @@ import { resolveLocalFile } from "./file-service.js";
 import { resolveLocalImage } from "./image-service.js";
 import { createSidebarProjects } from "./sidebar-projects.js";
 import { LiveSessionStore } from "./live-session-service.js";
+import { createThreadTitleService } from "./thread-title-service.js";
 import {
   createPasswordSession,
   createStoredPassword,
@@ -70,6 +71,14 @@ const terminalSessions = new Map<WebSocket, ReturnType<typeof createTerminalSess
 const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
 const reviewDiffs = new ReviewDiffStore();
 const sidebarProjects = createSidebarProjects(request);
+const threadTitles = createThreadTitleService({
+  request,
+  model: process.env.CODEX_WEBUI_TITLE_MODEL || undefined,
+  effort: process.env.CODEX_WEBUI_TITLE_EFFORT || undefined,
+  autoEnabled: process.env.CODEX_WEBUI_AUTO_TITLE === "true",
+  logger: message => console.warn(`[codex-webui][title] ${message}`),
+});
+
 const liveSessions = new LiveSessionStore();
 const threadPaths = new Map<string, string>();
 let codexSessionsRoot = resolve(homeDir, ".codex", "sessions");
@@ -199,6 +208,7 @@ function handleCodex(message: any) {
       recordFileChangeDiff({ ...message.params, changes: message.params.item.changes });
     }
     if (message.method === "turn/completed") notifyNtfyTurnCompleted(message.params || {});
+    threadTitles.handleNotification(message.method, message.params || {});
     broadcast({ type: "codex/notification", payload: message });
   }
 }
@@ -521,6 +531,21 @@ const server = createServer(async (req, res) => {
   if (!authenticated && !loginAssets.has(url.pathname)) {
     unauthorizedResponse(res);
     return;
+  }
+  if (url.pathname === "/api/threads/title") {
+    const reply = (status: number, payload: object) => {
+      res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", allow: "POST" });
+      res.end(JSON.stringify(payload));
+    };
+    if (req.method !== "POST") return reply(405, { error: "Method not allowed" });
+    let payload: any;
+    try { payload = await readJsonBody(req); } catch { return reply(400, { error: "Invalid JSON payload" }); }
+    try {
+      const result = await threadTitles.generateManual(payload?.threadId);
+      return reply(result.ok ? 200 : (result.code || 500), result.ok ? { name: result.name } : { error: result.error });
+    } catch (error) {
+      return reply(502, { error: error instanceof Error ? error.message : String(error) });
+    }
   }
   if (url.pathname === "/api/events") {
     if (req.method !== "GET") {
