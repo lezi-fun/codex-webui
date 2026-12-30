@@ -80,6 +80,81 @@ const review=await page.evaluate(()=>({
   visibleTabs:[...document.querySelectorAll('.side-panel-tab')].filter(node=>node.getClientRects().length).map(node=>node.textContent.trim()),
 }));
 
+await page.click('#openSidePanelTab');
+await page.click('[data-side-panel-action="terminal"]');
+await page.waitForFunction(()=>document.querySelector('#sideTerminalHost')?.dataset.connected==='true');
+for(const kind of ['files','browser','side-task']){
+  await page.click('#openSidePanelTab');
+  await page.click(`[data-side-panel-action="${kind}"]`);
+}
+await page.click('#openSidePanelTab');
+await page.click('[data-side-panel-action="terminal"]');
+const multiTabs=await page.evaluate(()=>{
+  const tabs=[...document.querySelectorAll('.side-panel-tab[data-side-panel-tab]')].filter(node=>node.dataset.sidePanelTab!=='launcher'&&node.getClientRects().length);
+  const selected=[...document.querySelectorAll('.side-panel-tab[aria-selected="true"]')];
+  return {
+    kinds:tabs.map(node=>node.dataset.sidePanelTab),
+    closeKinds:tabs.map(node=>node.closest('.side-panel-tab-item')?.querySelector('[data-side-panel-close]')?.dataset.sidePanelClose),
+    closeLabels:tabs.map(node=>node.closest('.side-panel-tab-item')?.querySelector('[data-side-panel-close]')?.getAttribute('aria-label')||''),
+    activeKind:document.querySelector('.side-panel-tab.active')?.dataset.sidePanelTab,
+    selectedIds:selected.map(node=>node.id),
+    tabStops:tabs.map(node=>({kind:node.dataset.sidePanelTab,selected:node.getAttribute('aria-selected'),tabIndex:node.tabIndex,controls:node.getAttribute('aria-controls')})),
+    panelLinks:tabs.map(node=>{const panel=document.getElementById(node.getAttribute('aria-controls')||'');return Boolean(panel?.getAttribute('role')==='tabpanel'&&panel.getAttribute('aria-labelledby')===node.id)}),
+    visiblePanelCount:[...document.querySelectorAll('#sidePanel [role="tabpanel"]')].filter(panel=>!panel.hidden).length,
+    launcherSelected:document.querySelector('#newTab').getAttribute('aria-selected'),
+    sideTaskVisible:!document.querySelector('#sideTaskPanel').hidden,
+  };
+});
+
+await page.focus('.side-panel-tab[data-side-panel-tab="terminal"]');
+await page.keyboard.press('ArrowRight');
+const afterArrowRight=await page.evaluate(()=>({
+  activeKind:document.querySelector('.side-panel-tab.active')?.dataset.sidePanelTab,
+  focusKind:document.activeElement?.dataset?.sidePanelTab,
+  filesVisible:!document.querySelector('#filesPanel').hidden,
+}));
+
+if(await page.locator('[data-side-panel-close="files"]').count())await page.click('[data-side-panel-close="files"]');
+const closeMiddle=await page.evaluate(()=>({
+  kinds:[...document.querySelectorAll('.side-panel-tab[data-side-panel-tab]')].map(node=>node.dataset.sidePanelTab).filter(kind=>kind!=='launcher'),
+  activeKind:document.querySelector('.side-panel-tab.active')?.dataset.sidePanelTab,
+  focusKind:document.activeElement?.dataset?.sidePanelTab,
+  browserVisible:!document.querySelector('#browserPanel').hidden,
+}));
+
+if(await page.locator('[data-side-panel-close="side-task"]').count())await page.click('[data-side-panel-close="side-task"]');
+const closeInactive=await page.evaluate(()=>({
+  hasSideTask:Boolean(document.querySelector('.side-panel-tab[data-side-panel-tab="side-task"]')),
+  activeKind:document.querySelector('.side-panel-tab.active')?.dataset.sidePanelTab,
+  focusInTablist:Boolean(document.activeElement?.closest?.('.side-panel-tabs')),
+}));
+
+if(await page.locator('[data-side-panel-close="browser"]').count())await page.click('[data-side-panel-close="browser"]');
+const closeLast=await page.evaluate(()=>({
+  activeKind:document.querySelector('.side-panel-tab.active')?.dataset.sidePanelTab,
+  terminalVisible:!document.querySelector('#sideTerminalPanel').hidden,
+}));
+
+if(await page.locator('[data-side-panel-close="terminal"]').count())await page.click('[data-side-panel-close="terminal"]');
+const closeTerminalTab=await page.evaluate(()=>({
+  hasTerminalTab:Boolean(document.querySelector('.side-panel-tab[data-side-panel-tab="terminal"]')),
+  activeKind:document.querySelector('.side-panel-tab.active')?.dataset.sidePanelTab,
+  reviewVisible:!document.querySelector('#reviewPanelContent').hidden,
+  panelOpen:!document.querySelector('#sidePanel').hidden,
+}));
+
+if(await page.locator('[data-side-panel-close="review"]').count()){
+  await page.focus('[data-side-panel-close="review"]');
+  await page.keyboard.press('Enter');
+}
+const closeLastFeature=await page.evaluate(()=>({
+  featureTabs:[...document.querySelectorAll('.side-panel-tab[data-side-panel-tab]')].map(node=>node.dataset.sidePanelTab).filter(kind=>kind!=='launcher'),
+  launcherVisible:!document.querySelector('#sidePanelLauncher').hidden,
+  launcherSelected:document.querySelector('#newTab').getAttribute('aria-selected'),
+  activeId:document.activeElement?.id,
+  panelOpen:!document.querySelector('#sidePanel').hidden,
+}));
+
 await page.click('#toggleSidePanel');
 await page.waitForFunction(()=>document.querySelector('#sidePanel').hidden||document.querySelector('#sidePanel').getBoundingClientRect().width===0);
 
@@ -116,7 +191,7 @@ const bottomRestored=await page.evaluate(()=>({
 }));
 await page.click('#closeBottomPanel');
 
-console.log(JSON.stringify({initial,summary,opened,review,bottomLauncher,bottom,bottomRestored,pageErrors},null,2));
+console.log(JSON.stringify({initial,summary,opened,review,multiTabs,afterArrowRight,closeMiddle,closeInactive,closeLast,closeTerminalTab,closeLastFeature,bottomLauncher,bottom,bottomRestored,pageErrors},null,2));
 const usagePage=await browser.newPage({locale:'en-US'});
 await usagePage.addInitScript(()=>localStorage.setItem('codex-webui-locale','en'));
 await usagePage.route('**/api/account',route=>route.fulfill({json:{type:'chatgpt',displayName:'Test account',initials:'T'}}));
@@ -178,6 +253,37 @@ const valid=pageErrors.length===0
   &&review.visibleTabs[1]?.startsWith('Review')
   &&review.reviewVisible===true
   &&review.launcherHidden===true
+  &&JSON.stringify(multiTabs.kinds)===JSON.stringify(['review','terminal','files','browser','side-task'])
+  &&JSON.stringify(multiTabs.closeKinds)===JSON.stringify(multiTabs.kinds)
+  &&multiTabs.closeLabels.every(label=>label.startsWith('Close ')&&label.length>6)
+  &&multiTabs.activeKind==='terminal'
+  &&multiTabs.selectedIds.length===1
+  &&multiTabs.launcherSelected==='false'
+  &&multiTabs.sideTaskVisible===false
+  &&multiTabs.tabStops.every(tab=>tab.tabIndex===(tab.selected==='true'?0:-1)&&tab.controls)
+  &&multiTabs.panelLinks.every(Boolean)
+  &&multiTabs.visiblePanelCount===1
+  &&afterArrowRight.activeKind==='files'
+  &&afterArrowRight.focusKind==='files'
+  &&afterArrowRight.filesVisible
+  &&JSON.stringify(closeMiddle.kinds)===JSON.stringify(['review','terminal','browser','side-task'])
+  &&closeMiddle.activeKind==='browser'
+  &&closeMiddle.focusKind==='browser'
+  &&closeMiddle.browserVisible
+  &&!closeInactive.hasSideTask
+  &&closeInactive.activeKind==='browser'
+  &&closeInactive.focusInTablist
+  &&closeLast.activeKind==='terminal'
+  &&closeLast.terminalVisible
+  &&!closeTerminalTab.hasTerminalTab
+  &&closeTerminalTab.activeKind==='review'
+  &&closeTerminalTab.reviewVisible
+  &&closeTerminalTab.panelOpen
+  &&closeLastFeature.featureTabs.length===0
+  &&closeLastFeature.launcherVisible
+  &&closeLastFeature.launcherSelected==='true'
+  &&closeLastFeature.activeId==='newTab'
+  &&closeLastFeature.panelOpen
   &&bottomLauncher.title==='New tab'
   &&bottomLauncher.launcherHidden===false
   &&bottomLauncher.utilityVisible===false

@@ -46,7 +46,7 @@ __STYLES__
         <button class="sidebar-search-close" id="sidebarSearchClose" type="button" title="Close search" aria-label="Close search"><span class="icon-slot" data-icon="x"></span></button>
       </div>
     </div>
-    <div class="thread-heading"><span id="threadTitle">New task</span><span id="threadPath"></span><span id="threadReadHint" class="read-hint" role="status" hidden><span class="sr-only">Loading conversation…</span></span></div>
+    <div class="thread-heading"><button id="threadParentLink" class="thread-parent-link" type="button" data-i18n-ignore hidden></button><span id="threadHeadingSep" class="thread-heading-sep" aria-hidden="true" hidden> - </span><span id="threadTitle">New task</span><span id="threadPath"></span><span id="threadReadHint" class="read-hint" role="status" hidden><span class="sr-only">Loading conversation…</span></span></div>
     <div class="top-actions">
       <span id="bridgeStatus" class="bridge-status" role="status"></span>
       <button class="icon-button" id="toggleBottomPanel" title="Toggle terminal panel" aria-controls="bottomPanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="panelBottom"></span></button>
@@ -96,6 +96,7 @@ __STYLES__
       <span id="threadSource" hidden>local</span>
     </div>
   </aside>
+  <div class="sidebar-resize-handle" id="sidebarResize" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize sidebar" tabindex="0" aria-valuemin="200" aria-valuemax="480" aria-valuenow="275" hidden></div>
   <main class="conversation-shell">
     <section class="conversation" id="conversation">
       <div class="empty-state" id="emptyState">
@@ -140,20 +141,19 @@ __STYLES__
     </div>
   </main>
 
-  <aside class="side-panel" id="sidePanel" hidden>
+  <aside class="side-panel" id="sidePanel" hidden aria-label="Side panel">
+    <div class="side-panel-resize-handle" id="sidePanelResize" role="separator" aria-orientation="vertical" aria-label="Resize side panel" title="Drag to resize side panel" tabindex="0" aria-valuemin="280" aria-valuemax="800" aria-valuenow="340" hidden></div>
     <div class="side-panel-toolbar">
       <div class="side-panel-tabs" role="tablist" aria-label="Task side panel">
-        <button class="side-panel-tab active" id="newTab" type="button" role="tab" aria-selected="true" data-side-panel-tab="launcher">New tab</button>
-        <button class="side-panel-tab" id="reviewTab" type="button" role="tab" aria-selected="false" data-side-panel-tab="review" hidden>Review <span id="changeCount">0</span></button>
-        <button class="side-panel-tab" id="utilityTab" type="button" role="tab" aria-selected="false" data-side-panel-tab="utility" hidden></button>
+        <button class="side-panel-tab active" id="newTab" type="button" role="tab" aria-selected="true" aria-controls="sidePanelLauncher" tabindex="0" data-side-panel-tab="launcher">New tab</button>
       </div>
       <div class="side-panel-tools">
-        <button class="icon-button small" id="openSidePanelTab" type="button" title="Open side panel tab"><span class="icon-slot" data-icon="plus"></span></button>
+        <button class="icon-button small" id="openSidePanelTab" type="button" title="Open side panel tab" aria-label="Open side panel tab"><span class="icon-slot" data-icon="plus"></span></button>
         <button class="icon-button small" title="Close panel" id="closeSidePanel" type="button"><span class="icon-slot" data-icon="x"></span></button>
       </div>
     </div>
     <span class="sr-only" id="sidePanelTitle">New tab</span>
-    <section class="side-panel-launcher" id="sidePanelLauncher" role="tabpanel">
+    <section class="side-panel-launcher" id="sidePanelLauncher" role="tabpanel" aria-labelledby="newTab">
       <div class="side-panel-launcher-list">
         <button class="side-panel-launcher-action" type="button" data-side-panel-action="review"><span class="icon-slot" data-icon="fileDiff"></span><span>Review</span></button>
         <button class="side-panel-launcher-action" type="button" data-side-panel-action="terminal"><span class="icon-slot" data-icon="terminal"></span><span>Terminal</span></button>
@@ -239,6 +239,7 @@ __STYLES__
     </div>
   </aside>
   <section class="bottom-panel" id="bottomPanel" aria-label="Bottom panel" hidden>
+    <div class="bottom-panel-resize-handle" id="bottomPanelResize" role="separator" aria-orientation="horizontal" aria-label="Resize bottom panel" title="Drag to resize bottom panel" tabindex="0" aria-valuemin="120" aria-valuemax="634" aria-valuenow="300" hidden></div>
     <div class="bottom-panel-tabs"><button class="bottom-panel-tab active" id="bottomPanelTab" type="button">New tab</button><button class="icon-button small" id="closeBottomPanel" type="button" title="Close bottom panel"><span class="icon-slot" data-icon="x"></span></button></div>
     <div class="bottom-panel-launcher" id="bottomPanelLauncher"><button type="button" data-bottom-panel-action="terminal"><span class="icon-slot" data-icon="terminal"></span><span>Terminal</span></button><button type="button" data-bottom-panel-action="browser"><span class="icon-slot" data-icon="globe"></span><span>Browser</span></button><button type="button" data-bottom-panel-action="files"><span class="icon-slot" data-icon="folderOpen"></span><span>Files</span></button></div>
     <div class="terminal-host" id="terminalHost" data-connected="false" hidden></div>

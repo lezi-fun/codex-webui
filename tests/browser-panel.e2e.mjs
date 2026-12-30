@@ -35,7 +35,7 @@ for(const viewport of [{width:1280,height:720},{width:360,height:700}]){
   await page.click('#browserRefresh');
   await page.waitForFunction(()=>document.querySelector('#browserStatus')?.dataset.tone==='loaded');
   await page.click('#newTab');
-  await page.click('#utilityTab');
+  await page.click('.side-panel-tab[data-side-panel-tab="browser"]');
 
   const result=await page.evaluate(()=>{
     const panel=document.querySelector('#sidePanel').getBoundingClientRect();
@@ -45,7 +45,7 @@ for(const viewport of [{width:1280,height:720},{width:360,height:700}]){
       scrollWidth:document.documentElement.scrollWidth,
       panelWidth:panel.width,
       panelVisible:!document.querySelector('#browserPanel').hidden,
-      tabSelected:document.querySelector('#utilityTab').getAttribute('aria-selected'),
+      tabSelected:document.querySelector('.side-panel-tab[data-side-panel-tab="browser"]').getAttribute('aria-selected'),
       history:[...debug.browserState.history],
       historyIndex:debug.browserState.index,
       backDisabled:document.querySelector('#browserBack').disabled,

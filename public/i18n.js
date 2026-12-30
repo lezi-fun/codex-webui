@@ -428,6 +428,7 @@ const DOM_I18N_EXCLUDE = [
   "#settingsAccountName",
   "#settingsAccountMeta",
   "#summaryWorkspace",
+  "#threadParentLink",
   "#threadPath",
   "#threadTitle",
 ].join(",");

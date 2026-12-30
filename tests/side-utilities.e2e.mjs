@@ -35,7 +35,7 @@ const terminal=await page.evaluate(()=>({
   panelVisible:!document.querySelector('#sideTerminalPanel').hidden,
   hostVisible:!document.querySelector('#sideTerminalHost').hidden,
   connected:document.querySelector('#sideTerminalHost').dataset.connected,
-  title:document.querySelector('#utilityTab').textContent.trim(),
+  title:document.querySelector('.side-panel-tab.active')?.textContent.trim(),
   output:[...Array(globalThis.__codexTerminals.side.term.buffer.active.length)].map((_,index)=>globalThis.__codexTerminals.side.term.buffer.active.getLine(index)?.translateToString(true)||'').join('\n'),
   hasOutputLine:[...Array(globalThis.__codexTerminals.side.term.buffer.active.length)].some((_,index)=>globalThis.__codexTerminals.side.term.buffer.active.getLine(index)?.translateToString(true).trim()==='SIDE_TERMINAL_OK'),
 }));
@@ -66,7 +66,7 @@ await page.click('[data-side-panel-action="side-task"]');
 await page.waitForFunction(()=>document.querySelector('#sideTaskList .side-task-card'));
 const sideTask=await page.evaluate(()=>({
   panelVisible:!document.querySelector('#sideTaskPanel').hidden,
-  title:document.querySelector('#utilityTab').textContent.trim(),
+  title:document.querySelector('.side-panel-tab.active')?.textContent.trim(),
   taskTitle:document.querySelector('.side-task-card strong')?.textContent.trim(),
   taskBody:document.querySelector('.side-task-card small')?.textContent.trim(),
   taskStatus:document.querySelector('.side-task-status')?.textContent.trim(),
@@ -118,7 +118,32 @@ const restoredTerminal=await page.evaluate(()=>({
   hasOutputLine:[...Array(globalThis.__codexTerminals.side.term.buffer.active.length)].some((_,index)=>globalThis.__codexTerminals.side.term.buffer.active.getLine(index)?.translateToString(true).trim()==='SIDE_TERMINAL_OK'),
 }));
 
-console.log(JSON.stringify({terminal,independentTerminals,sideTask,sideTaskNavigation,failedSideTaskNavigation,restoredTerminal,errors},null,2));
+await page.evaluate(()=>{window.__sideTerminalInstance=globalThis.__codexTerminals.side.term});
+for(const kind of ['files','browser','review']){
+  await page.click('#openSidePanelTab');
+  await page.click(`[data-side-panel-action="${kind}"]`);
+}
+const coexistingTabs=await page.evaluate(()=>({
+  kinds:[...document.querySelectorAll('.side-panel-tab[data-side-panel-tab]')].map(node=>node.dataset.sidePanelTab).filter(kind=>kind!=='launcher'),
+  terminalTabCount:document.querySelectorAll('.side-panel-tab[data-side-panel-tab="terminal"]').length,
+  sideTaskTabCount:document.querySelectorAll('.side-panel-tab[data-side-panel-tab="side-task"]').length,
+  activeKind:document.querySelector('.side-panel-tab.active')?.dataset.sidePanelTab,
+  reviewVisible:!document.querySelector('#reviewPanelContent').hidden,
+  terminalHidden:document.querySelector('#sideTerminalPanel').hidden,
+}));
+if(await page.locator('.side-panel-tab[data-side-panel-tab="terminal"]').count()){
+  await page.click('.side-panel-tab[data-side-panel-tab="terminal"]');
+  await page.waitForFunction(()=>!document.querySelector('#sideTerminalPanel').hidden).catch(()=>{});
+}
+const switchedBackToTerminal=await page.evaluate(()=>({
+  sameInstance:window.__sideTerminalInstance===globalThis.__codexTerminals.side.term,
+  hasOutputLine:[...Array(globalThis.__codexTerminals.side.term.buffer.active.length)].some((_,index)=>globalThis.__codexTerminals.side.term.buffer.active.getLine(index)?.translateToString(true).trim()==='SIDE_TERMINAL_OK'),
+  cols:globalThis.__codexTerminals.side.term.cols,
+  activeTabKind:document.querySelector('.side-panel-tab.active')?.dataset.sidePanelTab,
+  visiblePanelIds:[...document.querySelectorAll('#sidePanel [role="tabpanel"]')].filter(node=>!node.hidden).map(node=>node.id),
+}));
+
+console.log(JSON.stringify({terminal,independentTerminals,sideTask,sideTaskNavigation,failedSideTaskNavigation,restoredTerminal,coexistingTabs,switchedBackToTerminal,errors},null,2));
 await browser.close();
 if(errors.length||!terminal.panelVisible||!terminal.hostVisible||terminal.connected!=='true'||terminal.title!=='Terminal'||!terminal.hasOutputLine)process.exit(1);
 if(!independentTerminals.sideHasSide||independentTerminals.sideHasBottom||!independentTerminals.bottomHasBottom||independentTerminals.bottomHasSide)process.exit(1);
@@ -126,3 +151,5 @@ if(!sideTask.panelVisible||sideTask.title!=='Side tasks'||sideTask.taskTitle!=='
 if(sideTaskNavigation.activeId!=='child-thread'||sideTaskNavigation.storedId!=='child-thread'||sideTaskNavigation.heading!=='gpt-5.6-terra'||sideTaskNavigation.response!=='Child task result')process.exit(1);
 if(failedSideTaskNavigation.activeId!=='child-thread'||failedSideTaskNavigation.storedId!=='child-thread'||failedSideTaskNavigation.heading!=='gpt-5.6-terra'||!failedSideTaskNavigation.toast.includes('Unexpected RPC thread/read')||failedSideTaskNavigation.disabled||failedSideTaskNavigation.busy!==null)process.exit(1);
 if(!restoredTerminal.panelVisible||!restoredTerminal.hasOutputLine)process.exit(1);
+if(JSON.stringify(coexistingTabs.kinds)!==JSON.stringify(['terminal','side-task','files','browser','review'])||coexistingTabs.terminalTabCount!==1||coexistingTabs.sideTaskTabCount!==1||coexistingTabs.activeKind!=='review'||!coexistingTabs.reviewVisible||!coexistingTabs.terminalHidden)process.exit(1);
+if(!switchedBackToTerminal.sameInstance||!switchedBackToTerminal.hasOutputLine||switchedBackToTerminal.cols<20||switchedBackToTerminal.activeTabKind!=='terminal'||JSON.stringify(switchedBackToTerminal.visiblePanelIds)!==JSON.stringify(['sideTerminalPanel']))process.exit(1);
