@@ -1025,7 +1025,70 @@ async function onServerRequest(req){
   // Other app-server clients can handle request types this UI cannot display.
   if(!['item/commandExecution/requestApproval','item/fileChange/requestApproval','item/permissions/requestApproval'].includes(req.method))return;
   resumeFollowingBeforeUpdate();
-  const group=ensureActivity(p.turnId||'approval',$('#conversation'),p.itemId),model=buildApprovalModel(req),card=document.createElement('section');card.className='approval-card';card.dataset.codexApprovalSurface='';card.innerHTML=`<div class="approval-content"><div class="approval-identity">${approvalIcon(model.kind)}<span>${escapeHtml(model.identity)}</span></div><div class="approval-title">${escapeHtml(model.title)}</div>${model.subtitle?`<div class="approval-subtitle">${escapeHtml(shortPath(model.subtitle))}</div>`:''}${model.reason?`<div class="approval-reason"><span>Reason</span><p>${escapeHtml(model.reason)}</p></div>`:''}</div><div class="approval-body">${approvalBody(model,p)}</div><form class="approval-actions">${model.leading?`<button type="button" class="approval-leading">${escapeHtml(model.leading.label)}</button>`:''}<div class="approval-actions-main"><button type="button" class="approval-deny">${escapeHtml(model.deny.label)}</button>${model.scoped?`<div class="approval-split"><button type="submit" class="approval-primary" autofocus>${escapeHtml(model.primary.label)}</button><button type="button" class="approval-menu-toggle" aria-label="Approval options" aria-expanded="false">${codexIcon('chevronDown')}</button><div class="approval-menu" hidden><button type="button" class="approval-scoped">${escapeHtml(model.scoped.label)}</button></div></div>`:`<button type="submit" class="approval-primary" autofocus>${escapeHtml(model.primary.label)}</button>`}</div></form>`;group.after(card);state.requestCards.set(req.id,{card,group,itemId:p.itemId});setApprovalWaiting(group,p.itemId,true);const answer=(decision)=>{setApprovalWaiting(group,p.itemId,decision!==model.deny.decision);card.querySelectorAll('button').forEach(b=>b.disabled=true);respondToCodex(req.id,model.kind==='permission'?decision:{decision}).catch(error=>{if(!error?.silentTransportSwitch)toast(error.message)});card.remove();state.requestCards.delete(req.id)};card.querySelector('form').onsubmit=e=>{e.preventDefault();answer(model.primary.decision)};card.querySelector('.approval-deny').onclick=()=>answer(model.deny.decision);card.querySelector('.approval-scoped')?.addEventListener('click',()=>answer(model.scoped.decision));card.querySelector('.approval-leading')?.addEventListener('click',()=>answer(model.leading.decision));card.querySelector('.approval-review-link')?.addEventListener('click',()=>openReviewPanel(diffForTurn(p.turnId)));const menuToggle=card.querySelector('.approval-menu-toggle'),menu=card.querySelector('.approval-menu');menuToggle?.addEventListener('click',()=>{const open=menu.hidden;menu.hidden=!open;menuToggle.setAttribute('aria-expanded',String(open))});scrollBottom()}
+  const group=ensureActivity(p.turnId||'approval',$('#conversation'),p.itemId),model=buildApprovalModel(req),card=document.createElement('section');
+  card.className='approval-card';
+  card.dataset.codexApprovalSurface='';
+  card.innerHTML=`<div class="approval-content"><div class="approval-identity">${approvalIcon(model.kind)}<span>${escapeHtml(model.identity)}</span></div><div class="approval-title">${escapeHtml(model.title)}</div>${model.subtitle?`<div class="approval-subtitle">${escapeHtml(shortPath(model.subtitle))}</div>`:''}${model.reason?`<div class="approval-reason"><span>Reason</span><p>${escapeHtml(model.reason)}</p></div>`:''}</div>
+    <div class="approval-body">${approvalBody(model,p)}</div>
+    <form class="approval-actions"><div class="approval-action-row">${model.leading?`<button type="button" class="approval-leading">${escapeHtml(model.leading.label)}</button>`:''}<div class="approval-actions-main"><button type="button" class="approval-deny">${escapeHtml(model.deny.label)}</button>${model.scoped?`<div class="approval-split"><button type="submit" class="approval-primary" autofocus>${escapeHtml(model.primary.label)}</button><button type="button" class="approval-menu-toggle" aria-label="Approval options" aria-expanded="false">${codexIcon('chevronDown')}</button></div>`:`<button type="submit" class="approval-primary" autofocus>${escapeHtml(model.primary.label)}</button>`}</div></div>
+    ${model.scoped?`<div class="approval-menu" hidden><button type="button" class="approval-scoped">${escapeHtml(model.scoped.label)}</button></div>`:''}</form>`;
+  group.after(card);
+  state.requestCards.set(req.id,{card,group,itemId:p.itemId});
+  setApprovalWaiting(group,p.itemId,true);
+  const answer=(decision)=>{
+    setApprovalWaiting(group,p.itemId,decision!==model.deny.decision);
+    card.querySelectorAll('button').forEach(b=>b.disabled=true);
+    respondToCodex(req.id,model.kind==='permission'?decision:{decision}).catch(error=>{if(!error?.silentTransportSwitch)toast(error.message)});
+    card.remove();
+    state.requestCards.delete(req.id);
+  };
+  card.querySelector('form').onsubmit=e=>{e.preventDefault();answer(model.primary.decision)};
+  card.querySelector('.approval-deny').onclick=()=>answer(model.deny.decision);
+  card.querySelector('.approval-scoped')?.addEventListener('click',()=>answer(model.scoped.decision));
+  card.querySelector('.approval-leading')?.addEventListener('click',()=>answer(model.leading.decision));
+  card.querySelector('.approval-review-link')?.addEventListener('click',()=>openReviewPanel(diffForTurn(p.turnId)));
+  if(model.scoped) bindApprovalOptions(card);
+  scrollBottom();
+}
+
+let approvalOptionsId=0;
+function closeApprovalOptionsOutside(target){
+  const toggle=document.querySelector('.approval-menu-toggle[aria-expanded="true"]');
+  if(!toggle)return;
+  const menu=document.getElementById(toggle.getAttribute('aria-controls'));
+  if(!menu||toggle.contains(target)||menu.contains(target))return;
+  menu.hidden=true;
+  toggle.setAttribute('aria-expanded','false');
+}
+// Dismiss after a click, not on pointerdown: collapsing a card must not move a
+// different decision under a pointer between press and release.
+document.addEventListener('click',event=>closeApprovalOptionsOutside(event.target));
+document.addEventListener('keyup',event=>{if(event.key==='Tab')closeApprovalOptionsOutside(document.activeElement)});
+function bindApprovalOptions(card){
+  const toggle=card.querySelector('.approval-menu-toggle'),menu=card.querySelector('.approval-menu');
+  menu.id=`approval-options-${++approvalOptionsId}`;
+  toggle.setAttribute('aria-controls',menu.id);
+  const show=open=>{
+    closeApprovalOptionsOutside(toggle);
+    menu.hidden=!open;
+    toggle.setAttribute('aria-expanded',String(open));
+    if(open){
+      menu.querySelector('button').focus({preventScroll:true});
+      menu.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+  };
+  toggle.addEventListener('click',()=>show(menu.hidden));
+  toggle.addEventListener('keydown',event=>{
+    if(event.key==='ArrowDown'){event.preventDefault();show(true)}
+  });
+  card.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&!menu.hidden){
+      event.preventDefault();event.stopPropagation();
+      show(false);toggle.focus({preventScroll:true});
+    }
+  });
+}
+
 const slashCommandCatalog=[
   {id:'model',title:'Model',description:'Choose model and reasoning effort',icon:'wrench'},
   {id:'plan',title:'Plan mode',description:'Turn plan mode on',icon:'list'},
