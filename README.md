@@ -31,6 +31,7 @@ Codex WebUI connects directly to `codex app-server --stdio` and exposes the loca
 - Command, file-change, network, and permission approval surfaces
 - Approval scopes such as **Allow once**, **Allow similar commands**, and session-level approval
 - Tool activity states driven by real item/turn notifications
+- Optional task-completion notifications: enable them in **Settings → General** over HTTPS or localhost. Only background tabs notify. Mobile browsers that require a service worker are supported while WebUI is running; there is no closed-tab push.
 - Unified and split diff review, word wrap, expand/collapse, Undo, and Reapply
 - Safe Markdown, GFM, fenced code blocks, links, and KaTeX rendering
 - Project-folder picker with restricted filesystem browsing

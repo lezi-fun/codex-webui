@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { resolveLocalFile } from "../file-service.js";
+import { resolveLocalImage } from "../image-service.js";
 
 describe("local agent file download boundary", () => {
   test("resolves absolute, relative, file URL and sandbox file references inside an allowed root", () => {
@@ -19,6 +20,35 @@ describe("local agent file download boundary", () => {
       expect(resolveLocalFile(`sandbox:${file.replaceAll(" ", "%20")}`, { cwd: root, home: root, allowedRoots: [root] }).path).toBe(canonicalFile);
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("both readers allow uploaded attachments without granting the installation or its other temporary files", () => {
+    const fixture = mkdtempSync(join(tmpdir(), "codex-webui-installation-"));
+    try {
+      const install = join(realpathSync(fixture), "install");
+      const uploadRoot = join(install, "tmp");
+      mkdirSync(uploadRoot, { recursive: true });
+      const home = mkdtempSync(join(fixture, "home-"));
+      const cwd = mkdtempSync(join(fixture, "workspace-"));
+      const directory = mkdtempSync(join(uploadRoot, "attachment-"));
+      const uploaded = join(directory, "my image.png");
+      const privateImage = join(install, "private.png");
+      const otherTempFile = join(uploadRoot, "unrelated.png");
+      const nested = join(directory, "nested");
+      mkdirSync(nested);
+      for (const file of [uploaded, privateImage, otherTempFile, join(nested, "image.png")]) writeFileSync(file, "fixture");
+      symlinkSync(privateImage, join(directory, "linked.png"));
+
+      for (const [read, allowedRoots] of [[resolveLocalImage, [home]], [resolveLocalFile, [home, cwd]]] as const) {
+        const options = { cwd, home, allowedRoots: [...allowedRoots], uploadRoot };
+        expect(read(uploaded, options).path).toBe(realpathSync(uploaded));
+        for (const denied of [privateImage, otherTempFile, join(nested, "image.png"), join(directory, "linked.png")]) {
+          expect(() => read(denied, options)).toThrow();
+        }
+      }
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
     }
   });
 

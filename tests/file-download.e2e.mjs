@@ -15,7 +15,7 @@ const body='downloaded from the Codex conversation\n';
 writeFileSync(fixture,body);
 writeFileSync(join(fixtureRoot,'preview.md'),'# Preview heading\n\n**Bold text**\n\n<img src="https://preview.invalid/image.png">\n<script>window.previewScriptRan=true</script>');
 writeFileSync(join(fixtureRoot,'large.log'),'first line\nsecond line\nthird line\n'+'a'.repeat(512*1024));
-const server=Bun.spawn(['bun','run','server.ts'],{cwd:root,env:{...process.env,HOST:'127.0.0.1',PORT:String(port)},stdout:'ignore',stderr:'ignore'});
+const server=Bun.spawn(['bun','run','server.ts'],{cwd:root,env:{...process.env,HOME:fixtureRoot,CODEX_HOME:join(fixtureRoot,'.codex'),CODEX_WEBUI_CWD:fixtureRoot,HOST:'127.0.0.1',PORT:String(port)},stdout:'ignore',stderr:'ignore'});
 let browser;
 let uploadedDirectory;
 const pastedFiles=[];
@@ -40,6 +40,8 @@ try{
   const {path:uploadedPath}=await upload.json();
   uploadedDirectory=dirname(uploadedPath);
   if(dirname(uploadedDirectory)!==join(root,'tmp')||basename(uploadedPath)!=='attachment.txt'||readFileSync(uploadedPath,'utf8')!==body)throw new Error('Upload did not save the fixture under the local tmp directory');
+  const uploadedText=await fetch(`${base}/api/files/download?path=${encodeURIComponent(uploadedPath)}`);
+  if(!uploadedText.ok||await uploadedText.text()!==body)throw new Error('Could not download the uploaded attachment from a separate workspace');
   const rejectedUpload=await fetch(`${base}/api/files/upload?name=..%2F..`,{method:'POST',headers:uploadHeaders,body});
   if(rejectedUpload.status!==400)throw new Error('Upload accepted an invalid basename');
 
@@ -47,7 +49,7 @@ try{
   const page=await browser.newPage({acceptDownloads:true,viewport:{width:1000,height:720}});
   await page.goto(base,{waitUntil:'networkidle'});
   await page.waitForFunction(()=>globalThis.__codexWebuiDebug);
-  const screenshot='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL9sAAAAASUVORK5CYII=';
+  const screenshot=readFileSync(join(root,'public/assets/codex-app-icon-128.png')).toString('base64');
   await page.locator('#prompt').fill('Look at this screenshot');
   const uploads=[];
   page.on('response',response=>{
@@ -65,6 +67,10 @@ try{
   await page.waitForFunction(()=>document.querySelector('#prompt').value.split('Attached file: ').length===3);
   await Promise.all(uploads);
   if(pastedFiles.length!==2||pastedFiles.some(path=>dirname(dirname(path))!==join(root,'tmp')||!readFileSync(path).equals(Buffer.from(screenshot,'base64'))))throw new Error('Pasted images did not upload to tmp with their original bytes');
+  for(const [route,type] of [['images/local','image/png'],['files/download','application/octet-stream']]){
+    const response=await fetch(`${base}/api/${route}?path=${encodeURIComponent(pastedFiles[0])}`);
+    if(!response.ok||response.headers.get('content-type')!==type||!Buffer.from(await response.arrayBuffer()).equals(Buffer.from(screenshot,'base64')))throw new Error(`Uploaded image did not round-trip via ${route}`);
+  }
   if(!(await page.locator('#prompt').inputValue()).startsWith('Look at this screenshot'))throw new Error('Pasting an image replaced the draft');
   const textPasteAllowed=await page.evaluate(()=>{
     const clipboardData=new DataTransfer();
@@ -72,12 +78,16 @@ try{
     return document.querySelector('#prompt').dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
   });
   if(!textPasteAllowed)throw new Error('Normal text paste should retain its default behavior');
-  await page.evaluate(({fixture,fixtureRoot})=>{
+  await page.evaluate(({fixture,fixtureRoot,pastedImage})=>{
     const api=globalThis.__codexWebuiDebug;
     api.state.active={id:'download-thread',cwd:'/tmp',source:'local'};
     document.querySelector('#conversation').replaceChildren();
+    api.notify('item/completed',{turnId:'download-turn',item:{id:'uploaded-image',type:'imageView',status:'completed',imagePaths:[pastedImage]}});
     api.notify('item/completed',{turnId:'download-turn',item:{id:'download-answer',type:'agentMessage',phase:'final_answer',cwd:fixtureRoot,text:`The result is ready. :codex-file-citation{path="${fixture}" purpose="output" artifact_kind="workbook"}\n\n[Markdown](preview.md) [Log](large.log:2-3)`}});
-  },{fixture,fixtureRoot});
+  },{fixture,fixtureRoot,pastedImage:pastedFiles[0]});
+  await page.locator('.message-image-button').click();
+  await page.waitForFunction(()=>document.querySelector('#imageViewer')?.open&&document.querySelector('#imageViewerImage')?.naturalWidth===128);
+  await page.keyboard.press('Escape');
   await page.getByRole('link',{name:'Markdown',exact:true}).click();
   await page.getByRole('heading',{name:'Preview heading'}).waitFor();
   if(await page.locator('#filePreviewContent strong').textContent()!=='Bold text')throw new Error('Markdown was not rendered');

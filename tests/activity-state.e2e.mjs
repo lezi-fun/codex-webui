@@ -13,24 +13,64 @@ const reasoning=await page.evaluate(()=>{
   const api=globalThis.__codexWebuiDebug,{state}=api;
   const reset=()=>{for(const animation of state.motion.values())animation?.destroy?.();for(const key of ['items','turns','activities','activityItems','dividers','motion'])state[key].clear();document.querySelector('#conversation').replaceChildren()};
   reset();state.active={id:'reasoning-thread',cwd:'/tmp',source:'local'};
-  api.notify('item/reasoning/summaryPartAdded',{threadId:'reasoning-thread',turnId:'reasoning-turn',itemId:'reasoning-item',summaryIndex:0});
-  const startedRow=document.querySelector('[data-item-id="reasoning-item"]');
-  const started={text:startedRow?.querySelector('.activity-name')?.textContent?.trim(),visible:!!startedRow&&getComputedStyle(startedRow).display!=='none',hasLeadingIcon:!!startedRow?.querySelector('.activity-motion svg,.activity-command-icon svg'),role:startedRow?.getAttribute('role')};
-  api.notify('item/reasoning/summaryTextDelta',{threadId:'reasoning-thread',turnId:'reasoning-turn',itemId:'reasoning-item',summaryIndex:0,delta:'Inspecting the source'});
-  const streamingRow=document.querySelector('[data-item-id="reasoning-item"]'),streamingOutput=streamingRow?.nextElementSibling;
+  const threadId=state.active.id,turnId='reasoning-turn',itemId='reasoning-item';
+  const notify=(method,p)=>api.notify(method,{threadId,turnId,...p});
+  const blank=id=>({id,type:'reasoning',summary:[],content:[]});
+  const snapshot=(status,items)=>api.syncTurnSnapshot({id:turnId,status,items},threadId);
+  const connected=state.connected;state.connected=true;
+  snapshot('inProgress',[]);
+  const turn=state.turns.get(turnId),working=turn.querySelector('.turn-working');
+  const observer=new MutationObserver(()=>{});
+  observer.observe(turn.querySelector('.turn-event-stream'),{childList:true});
+  const groupChanges=()=>{
+    let added=0,removed=0;
+    for(const record of observer.takeRecords()){
+      for(const node of record.addedNodes)if(node.matches?.('[data-agent-activity-group]'))added++;
+      for(const node of record.removedNodes)if(node.matches?.('[data-agent-activity-group]'))removed++;
+    }
+    return{added,removed};
+  };
+  for(let i=0;i<12;i++){
+    const item=blank(`empty-${i}`);
+    notify('item/started',{item});notify('item/completed',{item});
+  }
+  const empty=groupChanges();
+  if(empty.added||empty.removed)throw new Error(`Blank reasoning mutated activity groups: ${JSON.stringify(empty)}`);
+  notify('item/started',{item:blank(itemId)});
+  notify('item/reasoning/summaryPartAdded',{itemId,summaryIndex:0});
+  notify('item/reasoning/summaryTextDelta',{itemId,summaryIndex:0,delta:'  '});
+  const blanks=[{...blank('replayed-blank'),status:'inProgress',summary:['   ']}];
+  snapshot('inProgress',blanks);
+  const started=groupChanges();
+  if(started.added||started.removed||!working?.isConnected||turn.querySelector('.turn-working')!==working
+    ||turn.querySelector('.activity-item')||document.querySelector('#sendButton').dataset.turnId!==turnId)
+    throw new Error('Empty starts, deltas and snapshots must keep only the existing working indicator');
+
+  notify('item/reasoning/summaryTextDelta',{itemId,summaryIndex:0,delta:'Inspecting the source'});
+  const streamingRow=turn.querySelector('[data-item-id="reasoning-item"]'),streamingOutput=streamingRow?.nextElementSibling;
   const streaming={text:streamingRow?.querySelector('.activity-name')?.textContent?.trim(),output:streamingOutput?.textContent?.trim(),outputVisible:streamingOutput&&getComputedStyle(streamingOutput).display!=='none',expanded:streamingRow?.classList.contains('expanded')};
-  api.notify('item/completed',{threadId:'reasoning-thread',turnId:'reasoning-turn',item:{id:'reasoning-item',type:'reasoning',summary:[]}});
-  const completedRow=document.querySelector('[data-item-id="reasoning-item"]'),completedOutput=completedRow?.nextElementSibling;
+  const visible=groupChanges();
+  notify('item/completed',{item:blank(itemId)});
+  const completedRow=turn.querySelector('[data-item-id="reasoning-item"]'),completedOutput=completedRow?.nextElementSibling;
   const completed={text:completedRow?.querySelector('.activity-name')?.textContent?.trim(),hasLeadingIcon:!!completedRow?.querySelector('.activity-motion svg,.activity-command-icon svg'),hasChevron:!!completedRow?.querySelector('.activity-reasoning-chevron svg'),role:completedRow?.getAttribute('role'),expanded:completedRow?.getAttribute('aria-expanded'),outputHidden:completedOutput&&getComputedStyle(completedOutput).display==='none'};
   completedRow?.click();
   const disclosed=completedOutput?.textContent?.trim()==='Inspecting the source'&&getComputedStyle(completedOutput).display!=='none';
-  api.notify('item/started',{threadId:'reasoning-thread',turnId:'reasoning-turn',item:{id:'empty-reasoning',type:'reasoning'}});
-  api.notify('item/completed',{threadId:'reasoning-thread',turnId:'reasoning-turn',item:{id:'empty-reasoning',type:'reasoning',summary:[' ']}});
-  const emptyRemoved=!document.querySelector('[data-item-id="empty-reasoning"]');
-  return{started,streaming,completed,disclosed,emptyRemoved};
+  const contentId='reasoning-content';
+  notify('item/reasoning/textDelta',{itemId:contentId,contentIndex:0,delta:'Visible content'});
+  const more=groupChanges();
+  const replay=[...blanks,blank(itemId),blank(contentId)];
+  snapshot('completed',replay);snapshot('completed',replay);
+  const after=groupChanges();
+  observer.disconnect();state.connected=connected;
+  if(visible.added!==1||visible.removed||more.added!==1||more.removed||after.added||after.removed
+    ||turn.querySelector('.turn-working')||turn.querySelector('.reasoning-activity')!==streamingRow
+    ||turn.querySelectorAll('.reasoning-activity').length!==2||streamingOutput?.textContent.trim()!=='Inspecting the source'
+    ||turn.querySelector('[data-item-id="reasoning-content"] + .activity-output')?.textContent.trim()!=='Visible content')
+    throw new Error('A readable delta should create one stable row and empty snapshots must preserve its content');
+  return{empty,started,streaming,completed,disclosed};
 });
 
-if(!reasoning.disclosed||!reasoning.emptyRemoved)throw new Error(`Thought should preserve streamed summaries and hide empty items: ${JSON.stringify(reasoning)}`);
+if(!reasoning.disclosed)throw new Error(`Thought should preserve streamed summaries: ${JSON.stringify(reasoning)}`);
 
 const groupPersistence=await page.evaluate(()=>{
   const api=globalThis.__codexWebuiDebug,{state}=api;
@@ -119,7 +159,6 @@ const sidebar={...sidebarBefore,collapsed:sidebarCollapsed,persisted:sidebarPers
 console.log(JSON.stringify({reasoning,groupPersistence,reloadPersistenceBefore,reloadPersistenceAfter,threadRestore,sidebar,errors},null,2));
 await browser.close();
 
-if(reasoning.started.text!=='Thinking'||!reasoning.started.visible||reasoning.started.hasLeadingIcon||reasoning.started.role!==null)throw new Error(`Reasoning must render immediately without a leading tool icon: ${JSON.stringify(reasoning)}`);
 if(reasoning.streaming.text!=='Thinking'||reasoning.streaming.output!=='Inspecting the source'||!reasoning.streaming.outputVisible||!reasoning.streaming.expanded)throw new Error(`Reasoning deltas must stream while thinking: ${JSON.stringify(reasoning.streaming)}`);
 if(reasoning.completed.text!=='Thought'||reasoning.completed.hasLeadingIcon||!reasoning.completed.hasChevron||reasoning.completed.role!=='button'||reasoning.completed.expanded!=='false'||!reasoning.completed.outputHidden)throw new Error(`Completed reasoning must collapse to the native Thought disclosure: ${JSON.stringify(reasoning.completed)}`);
 if(!groupPersistence.firstOpen||groupPersistence.storageValue!=='open'||!groupPersistence.restoredOpen)throw new Error(`Activity group expansion must survive reconstruction: ${JSON.stringify(groupPersistence)}`);
