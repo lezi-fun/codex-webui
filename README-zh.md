@@ -31,6 +31,7 @@ Codex WebUI 直接连接 `codex app-server --stdio`，通过响应式浏览器�
 - 命令、文件修改、网络和权限审批框
 - 支持 **Allow once**、**Allow similar commands** 和会话级授权
 - 工具动画和执行状态由真实 item/turn 通知驱动
+- 可在 **设置 → 通用** 中开启任务完成通知（需 HTTPS 或 localhost）。仅在 WebUI 处于后台时提醒；需要 Service Worker 的移动浏览器可在页面运行期间收件，不提供关闭页面后的推送。
 - Unified / Split Diff、自动换行、全部展开/收起、Undo 和 Reapply
 - 安全的 Markdown、GFM、代码块、链接和 KaTeX
 - 带目录边界检查的项目文件夹选择器
