@@ -176,7 +176,7 @@ try {
   assert.equal(moved, 0, 'A user scroll must release the previous anchor');
   assert.equal(await page.locator('#sideTaskList .side-task-card').count(), 2);
   assert.deepEqual(await page.evaluate(() => globalThis.__codexWebuiDebug.state.sideTasks.get('child')), {
-    threadId: 'child', agentPath: 'ui-researcher', prompt: 'Check UI', model: 'test-model',
+    threadId: 'child', parentThreadId: '', agentPath: 'ui-researcher', prompt: 'Check UI', model: 'test-model',
     reasoningEffort: 'medium', status: 'completed', message: 'Looks good'
   });
   await page.click('#reviewTab');

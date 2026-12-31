@@ -366,21 +366,106 @@ let overlayLeftCheck=null;
   const opts={handleId:'sidebarResize',panelId:'sidebar'};
   await readyResizerBox(page,opts);
   const read=()=>page.evaluate(()=>({width:document.querySelector('#sidebar').getBoundingClientRect().width,now:Number(document.querySelector('#sidebarResize').getAttribute('aria-valuenow')),stored:localStorage.getItem('codex-webui-sidebar-width'),sideOpen:document.body.classList.contains('side-panel-open'),modal:document.querySelector('#sidePanel').getAttribute('aria-modal')}));
-  const before=await read();
+  const before=await read(),waitSidebarIdle=()=>page.waitForFunction(()=>![...document.querySelector('#sidebar').getAnimations(),...document.querySelector('.app-shell').getAnimations()].some(a=>a.playState==='running'));
   await page.click('#toggleSidePanel');
   await page.waitForFunction(()=>document.querySelector('#sidePanel').getAttribute('aria-modal')==='true');
-  await readyResizerBox(page,opts);
+  await waitSidebarIdle();
   const openOverlay=await read();
   await page.click('#closeSidePanel');
   await page.waitForFunction(()=>document.querySelector('#sidePanel').hidden);
-  await readyResizerBox(page,opts);
+  await waitSidebarIdle();
   const afterClose=await read();
   overlayLeftCheck={before,openOverlay,afterClose};
   await page.close();
 }
 
+let noMoveResizeCheck=null;
+{
+  const page=await browser.newPage({viewport:{width:1440,height:900},colorScheme:'dark'});
+  await page.addInitScript(()=>localStorage.setItem('codex-webui-side-panel-width','700'));
+  await page.goto(testBase,{waitUntil:'networkidle'});
+  await page.click('#toggleSidePanel');
+  const opts={handleId:'sidePanelResize',panelId:'sidePanel'};
+  await readyResizerBox(page,opts);
+  await page.setViewportSize({width:1250,height:900});
+  await page.waitForFunction(()=>Number(document.querySelector('#sidePanelResize').getAttribute('aria-valuemax'))<700);
+  await readyResizerBox(page,opts);
+  const read=()=>page.evaluate(()=>({width:document.querySelector('#sidePanel').getBoundingClientRect().width,stored:localStorage.getItem('codex-webui-side-panel-width'),resizing:document.body.classList.contains('side-panel-resizing')}));
+  const beforeClick=await read(),b=await readyResizerBox(page,opts);
+  await page.mouse.move(b.x+b.width/2,b.y+120);await page.mouse.down();await page.mouse.up();
+  const afterClick=await read();
+  await page.setViewportSize({width:1440,height:900});
+  await page.waitForFunction(()=>Number(document.querySelector('#sidePanelResize').getAttribute('aria-valuemax'))>700);
+  await readyResizerBox(page,opts);
+  const backWide=await read();
+  noMoveResizeCheck={beforeClick,afterClick,backWide};
+  await page.close();
+}
+
+let summaryLeftCheck=null,summaryOverlayLeftCheck=null;
+{
+  const page=await browser.newPage({viewport:{width:1210,height:900},colorScheme:'dark'});
+  await page.addInitScript(()=>localStorage.setItem('codex-webui-sidebar-width','480'));
+  await page.goto(testBase,{waitUntil:'networkidle'});
+  await page.waitForFunction(()=>globalThis.__codexWebuiDebug);
+  const opts={handleId:'sidebarResize',panelId:'sidebar'};
+  await readyResizerBox(page,opts);
+  const read=()=>page.evaluate(()=>({width:document.querySelector('#sidebar').getBoundingClientRect().width,max:Number(document.querySelector('#sidebarResize').getAttribute('aria-valuemax')),now:Number(document.querySelector('#sidebarResize').getAttribute('aria-valuenow')),mainWidth:document.querySelector('.conversation-shell').getBoundingClientRect().width,summaryWidth:document.querySelector('#summaryPanel').getBoundingClientRect().width,summaryRight:document.querySelector('#summaryPanel').getBoundingClientRect().right,viewport:innerWidth,stored:localStorage.getItem('codex-webui-sidebar-width')}));
+  const before=await read();
+  await page.click('#toggleSummaryPanel');
+  await page.waitForFunction(()=>!document.querySelector('#summaryPanel').hidden&&document.querySelector('#summaryPanel').getBoundingClientRect().width>0);
+  await page.waitForFunction(()=>Number(document.querySelector('#sidebarResize').getAttribute('aria-valuemax'))<480).catch(()=>{});
+  await readyResizerBox(page,opts);
+  const summaryOpen=await read();
+  await page.click('#closeSummaryPanel');
+  await page.waitForFunction(()=>document.querySelector('#summaryPanel').hidden);
+  await page.waitForFunction(()=>Number(document.querySelector('#sidebarResize').getAttribute('aria-valuemax'))>=480).catch(()=>{});
+  await readyResizerBox(page,opts);
+  const summaryClosed=await read();
+  summaryLeftCheck={before,summaryOpen,summaryClosed};
+  await page.close();
+}
+{
+  const page=await browser.newPage({viewport:{width:1190,height:800},colorScheme:'dark'});
+  await page.goto(testBase,{waitUntil:'networkidle'});
+  await page.click('#toggleSummaryPanel');
+  await page.waitForFunction(()=>document.querySelector('#summaryPanel').getAttribute('aria-modal')==='true');
+  await page.waitForFunction(()=>document.querySelector('#summaryPanel').getBoundingClientRect().width>300);
+  await page.waitForTimeout(550);
+  summaryOverlayLeftCheck=await page.evaluate(()=>({width:document.querySelector('#sidebar').getBoundingClientRect().width,modal:document.querySelector('#summaryPanel').getAttribute('aria-modal')}));
+  await page.close();
+}
+
+let overlayHandleA11yCheck=null;
+{
+  const page=await browser.newPage({viewport:{width:1190,height:800},colorScheme:'dark'});
+  await page.goto(testBase,{waitUntil:'networkidle'});
+  await page.click('#toggleBottomPanel');
+  await page.waitForFunction(()=>!document.querySelector('#bottomPanel').hidden);
+  const read=()=>page.evaluate(()=>{
+    const snap=id=>{const h=document.getElementById(id);h.focus?.();return {hidden:h.hidden,tabIndex:h.tabIndex,ariaDisabled:h.getAttribute('aria-disabled'),focused:document.activeElement===h}};
+    return {sidebar:snap('sidebarResize'),bottom:snap('bottomPanelResize'),backgroundInert:document.querySelector('.conversation-shell').inert};
+  });
+  await page.evaluate(()=>document.querySelector('#closeBottomPanel').focus());
+  const initial=await read();
+  await page.click('#toggleSidePanel');
+  await page.waitForFunction(()=>document.querySelector('#sidePanel').getAttribute('aria-modal')==='true');
+  const sideOverlay=await read();
+  await page.click('#closeSidePanel');
+  await page.waitForFunction(()=>document.querySelector('#sidePanel').hidden);
+  const afterSideClose=await read();
+  await page.click('#toggleSummaryPanel');
+  await page.waitForFunction(()=>document.querySelector('#summaryPanel').getAttribute('aria-modal')==='true');
+  const summaryOverlay=await read();
+  await page.click('#closeSummaryPanel');
+  await page.waitForFunction(()=>document.querySelector('#summaryPanel').hidden);
+  const afterSummaryClose=await read();
+  overlayHandleA11yCheck={initial,sideOverlay,afterSideClose,summaryOverlay,afterSummaryClose};
+  await page.close();
+}
+
 await browser.close();
-console.log(JSON.stringify({results,resize,sidebarResizeResult,bottomResizeResult,sidebarExtra,bottomMobileExtra,mobileLeftExtra,reviewEscapeCases,lostCaptureCheck,rightPrefCheck,overlayLeftCheck},null,2));
+console.log(JSON.stringify({results,resize,sidebarResizeResult,bottomResizeResult,sidebarExtra,bottomMobileExtra,mobileLeftExtra,reviewEscapeCases,lostCaptureCheck,rightPrefCheck,overlayLeftCheck,noMoveResizeCheck,summaryLeftCheck,summaryOverlayLeftCheck,overlayHandleA11yCheck},null,2));
 const overlayWidths=results.filter(result=>result.overlayWidth).map(result=>result.overlayWidth);
 const resizeValid=resize?.initial.exists&&resize.initial.role==='separator'&&resize.initial.orientation==='vertical'&&resize.initial.tabIndex===0
   &&resize.midDrag.resizing&&resize.midDrag.maxOverflow<=1&&resize.midDrag.maxTrackDelta<=2&&resize.midDrag.storedDuringDrag===null
@@ -414,7 +499,18 @@ const lostCaptureValid=lostCaptureCheck&&lostCaptureCheck.beforeLoss.resizing&&l
 const rightPrefValid=rightPrefCheck&&Math.abs(rightPrefCheck.initial.width-700)<2&&rightPrefCheck.at1250.width<650&&Math.abs(rightPrefCheck.at1250.now-rightPrefCheck.at1250.width)<2&&rightPrefCheck.at1250.stored==='700'
   &&Math.abs(rightPrefCheck.back1440.width-700)<2&&rightPrefCheck.back1440.stored==='700';
 const overlayLeftValid=overlayLeftCheck&&Math.abs(overlayLeftCheck.before.width-275)<2&&Math.abs(overlayLeftCheck.openOverlay.width-275)<2&&Math.abs(overlayLeftCheck.afterClose.width-275)<2&&overlayLeftCheck.openOverlay.modal==='true'&&overlayLeftCheck.openOverlay.stored===null;
-if(!resizeValid||!sideValid||!bottomValid||!mobileValid||!reviewEscapeValid||!lostCaptureValid||!rightPrefValid||!overlayLeftValid)process.exit(1);
+const noMoveValid=noMoveResizeCheck&&noMoveResizeCheck.beforeClick.stored==='700'&&noMoveResizeCheck.afterClick.stored==='700'&&Math.abs(noMoveResizeCheck.afterClick.width-noMoveResizeCheck.beforeClick.width)<2&&!noMoveResizeCheck.afterClick.resizing&&Math.abs(noMoveResizeCheck.backWide.width-700)<2&&noMoveResizeCheck.backWide.stored==='700';
+const summaryLeftValid=summaryLeftCheck&&Math.abs(summaryLeftCheck.before.width-480)<2
+  &&Math.abs(summaryLeftCheck.summaryOpen.width-summaryLeftCheck.summaryOpen.max)<2&&summaryLeftCheck.summaryOpen.max<450&&summaryLeftCheck.summaryOpen.mainWidth>=438&&summaryLeftCheck.summaryOpen.summaryRight<=summaryLeftCheck.summaryOpen.viewport+1&&summaryLeftCheck.summaryOpen.stored==='480'
+  &&Math.abs(summaryLeftCheck.summaryClosed.width-480)<2&&summaryLeftCheck.summaryClosed.max>=480&&summaryLeftCheck.summaryClosed.mainWidth>=440
+  &&summaryOverlayLeftCheck&&summaryOverlayLeftCheck.modal==='true'&&Math.abs(summaryOverlayLeftCheck.width-275)<2;
+const blockedHandle=h=>h.hidden&&h.tabIndex===-1&&h.ariaDisabled==='true'&&!h.focused,restoredHandle=h=>!h.hidden&&h.tabIndex===0&&h.ariaDisabled!=='true';
+const overlayHandleA11yValid=overlayHandleA11yCheck&&restoredHandle(overlayHandleA11yCheck.initial.sidebar)&&restoredHandle(overlayHandleA11yCheck.initial.bottom)
+  &&overlayHandleA11yCheck.sideOverlay.backgroundInert&&blockedHandle(overlayHandleA11yCheck.sideOverlay.sidebar)&&blockedHandle(overlayHandleA11yCheck.sideOverlay.bottom)
+  &&!overlayHandleA11yCheck.afterSideClose.backgroundInert&&restoredHandle(overlayHandleA11yCheck.afterSideClose.sidebar)&&restoredHandle(overlayHandleA11yCheck.afterSideClose.bottom)
+  &&overlayHandleA11yCheck.summaryOverlay.backgroundInert&&blockedHandle(overlayHandleA11yCheck.summaryOverlay.sidebar)&&blockedHandle(overlayHandleA11yCheck.summaryOverlay.bottom)
+  &&!overlayHandleA11yCheck.afterSummaryClose.backgroundInert&&restoredHandle(overlayHandleA11yCheck.afterSummaryClose.sidebar)&&restoredHandle(overlayHandleA11yCheck.afterSummaryClose.bottom);
+if(!resizeValid||!sideValid||!bottomValid||!mobileValid||!reviewEscapeValid||!lostCaptureValid||!rightPrefValid||!overlayLeftValid||!noMoveValid||!summaryLeftValid||!overlayHandleA11yValid)process.exit(1);
 const sync=results.find(result=>result.breakpointSync)?.breakpointSync;
 const invalidPanel = results.some(result => {
   if (result.scrollWidth > result.width) return true;

@@ -254,6 +254,30 @@ try {
   await page.waitForFunction(() => document.querySelector('#threadParentLink')?.textContent?.trim() === '列表外父对话新名');
   assert.equal((await headingState()).combined, '列表外父对话新名 - senderThreadId 兜底');
 
+  stage = '6: uncached parent generic label';
+  // 6. Known parentId with parent absent from threads/caches still renders a generic clickable link and resolves real title via openThread.
+  await page.evaluate(() => {
+    const api = globalThis.__codexWebuiDebug, { state } = api;
+    state.threadSummaries.delete('uncached-parent-xyz');
+    state.threadParents.delete('fresh-uncached-child');
+    state.threads = state.threads.filter(item => item.id !== 'uncached-parent-xyz');
+    window.__setupThread({ id: 'uncached-parent-xyz', name: '按需解析的真实父名' });
+    window.__setupThread({ id: 'fresh-uncached-child', name: '直接打开的孙任务', parentThreadId: 'uncached-parent-xyz' });
+  });
+  await page.evaluate(() => globalThis.__codexWebuiDebug.openThread('fresh-uncached-child'));
+  await page.waitForFunction(() => globalThis.__codexWebuiDebug.state.active?.id === 'fresh-uncached-child' && document.querySelector('#threadTitle')?.textContent === '直接打开的孙任务');
+  const genericBefore = await headingState();
+  await page.evaluate(() => globalThis.__codexWebuiI18n.setPreference('zh-CN'));
+  const genericZh = (await headingState()).linkText;
+  await page.evaluate(() => globalThis.__codexWebuiI18n.setPreference('en'));
+  assert.deepEqual({ linkVisible: genericBefore.linkVisible, linkText: genericBefore.linkText, genericZh }, {
+    linkVisible: true, linkText: 'Parent task', genericZh: '父任务',
+  });
+  await page.click('#threadParentLink');
+  await page.waitForFunction(() => globalThis.__codexWebuiDebug.state.active?.id === 'uncached-parent-xyz');
+  await page.waitForFunction(() => document.querySelector('#threadTitle')?.textContent === '按需解析的真实父名' && document.querySelector('#threadParentLink')?.hidden);
+  assert.equal((await headingState()).linkVisible, false);
+
   assert.deepEqual(errors, []);
   console.log('subtask-header.e2e.mjs passed');
 } catch (error) {
