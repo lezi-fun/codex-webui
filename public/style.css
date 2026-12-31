@@ -454,6 +454,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .model-trigger[aria-expanded=true],.model-trigger[aria-expanded=true]:hover{background:transparent}
 .model-trigger #modelLabel{min-width:0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--app-text-secondary);font-variant-numeric:tabular-nums}
 .model-trigger #effortLabel{color:var(--app-text-secondary);white-space:nowrap}
+.model-trigger[aria-invalid=true] #effortLabel{color:var(--app-danger,var(--danger));min-width:0;overflow:hidden;text-overflow:ellipsis}
 .model-trigger .chevron{margin-left:0}
 .context-usage{position:relative;width:18px;height:28px;display:inline-flex;flex:0 0 18px;align-items:center;justify-content:center;color:var(--app-text-tertiary);outline:none}
 .context-usage[hidden]{display:none}

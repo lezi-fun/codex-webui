@@ -18,6 +18,7 @@ export function createThreadModelSettings() {
   return {
     has: id => threads.has(id),
     changedModel(id) { return Boolean(entry(id).pending.model); },
+    saved(id) { return {...entry(id).saved}; },
     // Stamp at request time. A late read/resume may not undo a newer event.
     beginRequest(id) { entry(id); return ++sequence; },
     receive(id, settings, version = ++sequence) { apply(id, settings, version); },
@@ -54,4 +55,13 @@ export function extractThreadModelSettings(message) {
     }
   }
   return result;
+}
+
+// Catalog omissions don't turn a server-provided model/effort into an explicit
+// override. Reject only an explicit effort that a known effective model cannot use.
+export function incompatibleThreadEffort(params, saved, models) {
+  if (!params.effort) return false;
+  const model = params.model || saved.model;
+  const values = models.find(item => item.model === model)?.supportedReasoningEfforts;
+  return Array.isArray(values) && values.length > 0 && !values.some(value => value.reasoningEffort === params.effort);
 }

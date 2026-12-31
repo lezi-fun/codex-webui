@@ -1,4 +1,4 @@
-import { createThreadModelSettings, extractThreadModelSettings } from "../public/thread-model-settings.js";
+import { createThreadModelSettings, extractThreadModelSettings, incompatibleThreadEffort } from "../public/thread-model-settings.js";
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_TURN_PAGE_SIZE, applyComposerSuggestion, createLatestRequestGate, createTurnWindow, filterAppModels, getComposerAutocomplete, resolveComposerPlaceholder, selectModelState } from "../public/ui-core.js";
 
@@ -101,6 +101,14 @@ describe("composer autocomplete", () => {
 
 
 describe("thread-scoped model overrides", () => {
+  test("validates explicit effort against the actual target model, never inferred defaults", () => {
+    const models=[{model:"B",supportedReasoningEfforts:[{reasoningEffort:"low"},{reasoningEffort:"medium"}]}];
+    expect(incompatibleThreadEffort({effort:"high"},{model:"B"},models)).toBe(true);
+    expect(incompatibleThreadEffort({model:"A",effort:"high"},{model:"B"},models)).toBe(false);
+    expect(incompatibleThreadEffort({model:"B",effort:"medium"},{model:"A"},models)).toBe(false);
+    expect(incompatibleThreadEffort({},{model:"B",effort:"high"},models)).toBe(false);
+    expect(incompatibleThreadEffort({effort:"high"},{model:"unknown"},models)).toBe(false);
+  });
   test("uses the native read/resume/signal shapes and distinguishes unset from unavailable", () => {
     expect(extractThreadModelSettings({thread:{model:"A",reasoningEffort:"xhigh"}})).toEqual({model:"A",effort:"xhigh"});
     expect(extractThreadModelSettings({thread:{model:null},model:"B",reasoningEffort:null})).toEqual({model:"B",effort:null});
