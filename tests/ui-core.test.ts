@@ -1,3 +1,4 @@
+import { createThreadModelSettings, extractThreadModelSettings } from "../public/thread-model-settings.js";
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_TURN_PAGE_SIZE, applyComposerSuggestion, createLatestRequestGate, createTurnWindow, filterAppModels, getComposerAutocomplete, resolveComposerPlaceholder, selectModelState } from "../public/ui-core.js";
 
@@ -95,5 +96,31 @@ describe("composer autocomplete", () => {
   test("adds a trailing space when completing at the end", () => {
     const slash = getComposerAutocomplete("/plan", 5)!;
     expect(applyComposerSuggestion("/plan", slash, "/plan")).toEqual({ text: "/plan ", cursor: 6 });
+  });
+});
+
+
+describe("thread-scoped model overrides", () => {
+  test("uses the native read/resume/signal shapes and distinguishes unset from unavailable", () => {
+    expect(extractThreadModelSettings({thread:{model:"A",reasoningEffort:"xhigh"}})).toEqual({model:"A",effort:"xhigh"});
+    expect(extractThreadModelSettings({thread:{model:null},model:"B",reasoningEffort:null})).toEqual({model:"B",effort:null});
+    expect(extractThreadModelSettings({threadId:"one",threadSettings:{model:"C",effort:"low"}})).toEqual({model:"C",effort:"low"});
+    expect(extractThreadModelSettings({thread:{modelProvider:"openai"}})).toEqual({});
+  });
+  test("a newer event wins over a slow read and edits survive until accepted", () => {
+    const s=createThreadModelSettings(), older=s.beginRequest("one");
+    s.receive("one",{model:"B",effort:"medium"});
+    s.receive("one",{model:"A",effort:"low"},older);
+    s.edit("one","effort","high");
+    const sent=s.capture("one"), sentAt=s.beginRequest("one");
+    expect(sent.params).toEqual({effort:"high"});
+    expect(s.capture("two").params).toEqual({});
+    s.edit("one","effort","high"); // fresh intent, even if the value is the same
+    s.receive("one",{model:"C",effort:"low"});
+    s.accepted(sent,sentAt);
+    expect(s.view("one")).toEqual({model:"C",effort:"high"});
+    expect(s.capture("one").params).toEqual({effort:"high"});
+    s.accepted(s.capture("one"),s.beginRequest("one"));
+    expect(s.capture("one").params).toEqual({});
   });
 });
