@@ -29,6 +29,7 @@ const PUBLIC_ASSETS = new Set([
   "/app.bundle.js",
   "/assets/codex-app-icon-128.png",
   "/assets/codex-app-icon.png",
+  "/assets/task-notifications/worker.js",
   "/assets/codex-motion/local-context.json",
   "/assets/codex-motion/searching.json",
   "/assets/codex-motion/list-files.json",

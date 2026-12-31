@@ -767,6 +767,8 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .settings-toggle-row input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .settings-switch{position:relative;width:30px;height:18px;flex:0 0 30px;border:1px solid var(--app-border-default);border-radius:999px;background:var(--app-fog);transition:background .15s ease,border-color .15s ease}
 .settings-switch::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--app-text-tertiary);transition:transform .15s ease,background .15s ease}
+.settings-toggle-row:has(input:disabled){cursor:default}
+.settings-toggle-row input:disabled+.settings-switch{opacity:.55}
 .settings-toggle-row input:checked+.settings-switch{border-color:#3b82f6;background:#3b82f6}
 .settings-toggle-row input:checked+.settings-switch::after{transform:translateX(12px);background:#fff}
 .settings-toggle-row input:focus-visible+.settings-switch{outline:2px solid color-mix(in srgb,var(--app-text) 42%,transparent);outline-offset:2px}
