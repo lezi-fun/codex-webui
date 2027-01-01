@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { statSync, createReadStream, existsSync, readFileSync } from "node:fs";
+import { statSync, createReadStream, existsSync, readFileSync, realpathSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, relative, resolve, extname, basename } from "node:path";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
@@ -14,6 +14,7 @@ import { rpcErrorPayload } from "./public/bridge-errors.js";
 import { createTerminalSession, normalizeTerminalResize, resolveTerminalCwd } from "./terminal-service.js";
 import { readWorkspaceContext } from "./workspace-context.js";
 import { searchWorkspaceFiles } from "./file-search.js";
+import { ATTACHMENT_PREFIX } from "./attachment-store.js";
 import { resolveLocalFile } from "./file-service.js";
 import { resolveLocalImage } from "./image-service.js";
 import { createSidebarProjects } from "./sidebar-projects.js";
@@ -52,6 +53,7 @@ let passwordSetupInProgress = false;
 const localhostOnly = host === "127.0.0.1" || host === "::1" || host === "localhost";
 const appRoot = existsSync(resolve(import.meta.dir, "public")) ? import.meta.dir : resolve(import.meta.dir, "..");
 const publicDir = resolve(appRoot, "public");
+const uploadRoot = join(realpathSync(appRoot), "tmp");
 const homeDir = process.env.HOME || process.cwd();
 const projectless = process.env.CODEX_WEBUI_PROJECTLESS === "true";
 const configuredReviewRoot = process.env.CODEX_WEBUI_REVIEW_ROOT || null;
@@ -652,10 +654,9 @@ const server = createServer(async (req, res) => {
         }
         chunks.push(chunk);
       }
-      const root = join(appRoot, "tmp");
-      await mkdir(root, { recursive: true, mode: 0o700 });
-      if (!(await lstat(root)).isDirectory()) throw new Error("Upload directory is unavailable");
-      directory = await mkdtemp(join(root, "attachment-"));
+      await mkdir(uploadRoot, { recursive: true, mode: 0o700 });
+      if (!(await lstat(uploadRoot)).isDirectory()) throw new Error("Upload directory is unavailable");
+      directory = await mkdtemp(join(uploadRoot, ATTACHMENT_PREFIX));
       const path = join(directory, name);
       await writeFile(path, Buffer.concat(chunks, size), { flag: "wx", mode: 0o600 });
       reply(201, { path });
@@ -676,6 +677,7 @@ const server = createServer(async (req, res) => {
         cwd: url.searchParams.get("cwd") || defaultCwd,
         home: homeDir,
         allowedRoots: fileRoots,
+        uploadRoot,
       });
       res.writeHead(200, {
         "content-type": "application/octet-stream",
@@ -706,6 +708,7 @@ const server = createServer(async (req, res) => {
         cwd: url.searchParams.get("cwd") || defaultCwd,
         home: homeDir,
         allowedRoots: imageRoots,
+        uploadRoot,
       });
       res.writeHead(200, {
         "content-type": image.contentType,

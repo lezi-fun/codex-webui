@@ -289,8 +289,8 @@ __STYLES__
         <div class="settings-row"><span><strong>Project</strong><small>Working folder used for new chats</small></span><span id="settingsProjectValue"></span></div>
         <div class="settings-section-title settings-section-spaced">Notifications</div>
         <label class="settings-row settings-toggle-row" id="settingsTaskNotifyRow">
-          <span><strong>Task notifications</strong><small>Show a browser notification when a task completes</small></span>
-          <input id="settingsTaskNotifyToggle" type="checkbox">
+          <span><strong id="settingsTaskNotifyLabel">Task notifications</strong><small id="settingsTaskNotifyHelp">Show a browser notification when a task completes</small></span>
+          <input id="settingsTaskNotifyToggle" type="checkbox" aria-labelledby="settingsTaskNotifyLabel" aria-describedby="settingsTaskNotifyHelp">
           <span class="settings-switch" aria-hidden="true"></span>
         </label>
         <div class="settings-section-title settings-section-spaced">Appearance</div>

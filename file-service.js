@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isUploadedAttachment } from "./attachment-store.js";
 
 export const LOCAL_FILE_MAX_BYTES = 512 * 1024 * 1024;
 
@@ -36,17 +37,18 @@ export function resolveLocalFile(input, {
   cwd = process.cwd(),
   home = process.env.HOME || process.cwd(),
   allowedRoots = [home],
+  uploadRoot = null,
   maxBytes = LOCAL_FILE_MAX_BYTES,
 } = {}) {
   const expanded = expandFilePath(input, home);
   const candidate = resolve(isAbsolute(expanded) ? expanded : resolve(cwd, expanded));
   const roots = canonicalRoots(allowedRoots);
-  if (!roots.length) throw new Error("No file roots are available");
+  if (!roots.length && !uploadRoot) throw new Error("No file roots are available");
 
   const metadata = lstatSync(candidate);
   if (metadata.isSymbolicLink() || !metadata.isFile()) throw new Error("File not found");
   const path = realpathSync(candidate);
-  if (!roots.some(root => inside(path, root))) throw new Error("File is outside allowed roots");
+  if (!roots.some(root => inside(path, root)) && !isUploadedAttachment(path, uploadRoot)) throw new Error("File is outside allowed roots");
 
   const size = statSync(path).size;
   if (size > maxBytes) throw new Error("File is too large");

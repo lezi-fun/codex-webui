@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync, statSync } from "node:fs";
 import { basename, extname, isAbsolute, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isUploadedAttachment } from "./attachment-store.js";
 
 export const LOCAL_IMAGE_MAX_BYTES = 25 * 1024 * 1024;
 
@@ -42,17 +43,18 @@ export function resolveLocalImage(input, {
   cwd = process.cwd(),
   home = process.env.HOME || process.cwd(),
   allowedRoots = [home],
+  uploadRoot = null,
   maxBytes = LOCAL_IMAGE_MAX_BYTES,
 } = {}) {
   const expanded = expandImagePath(input, home);
   const candidate = resolve(isAbsolute(expanded) ? expanded : resolve(cwd, expanded));
   const roots = canonicalRoots(allowedRoots);
-  if (!roots.length) throw new Error("No image roots are available");
+  if (!roots.length && !uploadRoot) throw new Error("No image roots are available");
 
   const metadata = lstatSync(candidate);
   if (metadata.isSymbolicLink() || !metadata.isFile()) throw new Error("Image not found");
   const path = realpathSync(candidate);
-  if (!roots.some(root => inside(path, root))) throw new Error("Image is outside allowed roots");
+  if (!roots.some(root => inside(path, root)) && !isUploadedAttachment(path, uploadRoot)) throw new Error("Image is outside allowed roots");
 
   const contentType = IMAGE_TYPES.get(extname(path).toLowerCase());
   if (!contentType) throw new Error("Unsupported image type");
