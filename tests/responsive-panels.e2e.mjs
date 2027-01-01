@@ -464,8 +464,65 @@ let overlayHandleA11yCheck=null;
   await page.close();
 }
 
+const collapsedExpandCases=[];
+for(const scenario of [
+  {viewport:1440,panel:'side',rightPref:700,sidebarPref:480},
+  {viewport:1440,panel:'side',rightPref:800,sidebarPref:275},
+  {viewport:1440,panel:'side',rightPref:800,sidebarPref:480},
+  {viewport:1366,panel:'side',rightPref:800,sidebarPref:480},
+  {viewport:1440,panel:'summary',rightPref:340,sidebarPref:480},
+]){
+  const page=await browser.newPage({viewport:{width:scenario.viewport,height:900},colorScheme:'dark'});
+  const c={...scenario};
+  try{
+    await page.addInitScript(s=>{
+      localStorage.setItem('codex-webui-sidebar-collapsed','false');
+      localStorage.setItem('codex-webui-sidebar-width',String(s.sidebarPref));
+      if(s.panel==='side')localStorage.setItem('codex-webui-side-panel-width',String(s.rightPref));
+    },scenario);
+    await page.goto(testBase,{waitUntil:'networkidle'});
+    await page.waitForFunction(()=>globalThis.__codexWebuiDebug);
+    if(scenario.panel==='side'){
+      await page.click('#toggleSidePanel');
+      await page.waitForFunction(()=>!document.querySelector('#sidePanel').hidden&&document.querySelector('#sidePanel').getBoundingClientRect().width>0);
+    }else{
+      await page.click('#toggleSummaryPanel');
+      await page.waitForFunction(()=>!document.querySelector('#summaryPanel').hidden&&document.querySelector('#summaryPanel').getBoundingClientRect().width>0);
+    }
+    await page.waitForTimeout(600);
+    const read=()=>page.evaluate(({panel,sidebarPref})=>{
+      const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {left:r.left,right:r.right,width:r.width}};
+      const handle=id=>{const el=document.getElementById(id),r=el.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+Math.min(120,r.height/2),hit=cx>=0&&cx<innerWidth&&cy>=0&&cy<innerHeight?document.elementFromPoint(cx,cy):null;return {hidden:el.hidden,tabIndex:el.tabIndex,min:Number(el.getAttribute('aria-valuemin')),max:Number(el.getAttribute('aria-valuemax')),now:Number(el.getAttribute('aria-valuenow')),left:r.left,right:r.right,width:r.width,hit:Boolean(hit&&el.contains(hit))}};
+      const bodyCs=getComputedStyle(document.body),rootCs=getComputedStyle(document.documentElement),rightPanel=panel==='side'?'#sidePanel':'#summaryPanel';
+      const sb=rect('#sidebar'),rp=rect(rightPanel),main=rect('.conversation-shell');
+      const track=parseFloat(getComputedStyle(document.querySelector('.app-shell')).gridTemplateColumns.split(' ')[0]);
+      return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,sidebarCollapsed:document.body.classList.contains('sidebar-collapsed'),sb,rp,main,track,sh:handle('sidebarResize'),rh:panel==='side'?handle('sidePanelResize'):null,sidebarVar:bodyCs.getPropertyValue('--sidebar-w').trim(),sidebarSizeVar:rootCs.getPropertyValue('--sidebar-w-size').trim(),rightVar:rootCs.getPropertyValue('--side-panel-w').trim(),storedSidebar:localStorage.getItem('codex-webui-sidebar-width'),storedRight:localStorage.getItem('codex-webui-side-panel-width'),expectedRestored:sidebarPref};
+    },{panel:scenario.panel,sidebarPref:scenario.sidebarPref});
+    await page.click('#toggleSidebar');
+    await page.waitForTimeout(650);
+    c.collapsed=await read();
+    await page.evaluate(()=>{window.__expandSamples=[];window.__sampleExpand=()=>{const q=s=>document.querySelector(s).getBoundingClientRect(),sb=q('#sidebar'),m=q('.conversation-shell'),rp=q(document.body.classList.contains('side-panel-open')?'#sidePanel':'#summaryPanel'),h=document.querySelector('#sidebarResize').getBoundingClientRect(),rh=document.querySelector('#sidePanelResize')?.getBoundingClientRect();window.__expandSamples.push({sbRight:sb.right,mainWidth:m.width,rpRight:rp.right,shRight:h.right,shLeft:h.left,rhRight:rh?.right??0,rhLeft:rh?.left??0,viewport:innerWidth})};window.__sampleExpand();window.__expandTimer=setInterval(window.__sampleExpand,20)});
+    await page.click('#toggleSidebar');
+    await page.waitForTimeout(700);
+    c.samples=await page.evaluate(()=>{clearInterval(window.__expandTimer);return window.__expandSamples});
+    await readyResizerBox(page,{handleId:'sidebarResize',panelId:'sidebar'});
+    c.expanded=await read();
+    await page.evaluate(()=>{window.__shDowns=0;document.querySelector('#sidebarResize').addEventListener('pointerdown',()=>window.__shDowns++)});
+    const shb=await page.locator('#sidebarResize').boundingBox();
+    c.handleClickBefore=await page.evaluate(()=>({collapsed:document.body.classList.contains('sidebar-collapsed'),width:document.querySelector('#sidebar').getBoundingClientRect().width}));
+    if(shb){await page.mouse.click(shb.x+shb.width/2,shb.y+120)}
+    c.handleClickAfter=await page.evaluate(()=>({downs:window.__shDowns,collapsed:document.body.classList.contains('sidebar-collapsed'),width:document.querySelector('#sidebar').getBoundingClientRect().width}));
+    await page.click(scenario.panel==='side'?'#closeSidePanel':'#closeSummaryPanel');
+    await page.waitForFunction(()=>!document.body.classList.contains('side-panel-open')&&!document.body.classList.contains('summary-panel-open'));
+    await page.waitForTimeout(650);
+    c.afterRightClose=await read();
+  }catch(error){c.error=String(error?.message||error)}
+  collapsedExpandCases.push(c);
+  await page.close();
+}
+
 await browser.close();
-console.log(JSON.stringify({results,resize,sidebarResizeResult,bottomResizeResult,sidebarExtra,bottomMobileExtra,mobileLeftExtra,reviewEscapeCases,lostCaptureCheck,rightPrefCheck,overlayLeftCheck,noMoveResizeCheck,summaryLeftCheck,summaryOverlayLeftCheck,overlayHandleA11yCheck},null,2));
+console.log(JSON.stringify({results,resize,sidebarResizeResult,bottomResizeResult,sidebarExtra,bottomMobileExtra,mobileLeftExtra,reviewEscapeCases,lostCaptureCheck,rightPrefCheck,overlayLeftCheck,noMoveResizeCheck,summaryLeftCheck,summaryOverlayLeftCheck,overlayHandleA11yCheck,collapsedExpandCases},null,2));
 const overlayWidths=results.filter(result=>result.overlayWidth).map(result=>result.overlayWidth);
 const resizeValid=resize?.initial.exists&&resize.initial.role==='separator'&&resize.initial.orientation==='vertical'&&resize.initial.tabIndex===0
   &&resize.midDrag.resizing&&resize.midDrag.maxOverflow<=1&&resize.midDrag.maxTrackDelta<=2&&resize.midDrag.storedDuringDrag===null
@@ -510,7 +567,31 @@ const overlayHandleA11yValid=overlayHandleA11yCheck&&restoredHandle(overlayHandl
   &&!overlayHandleA11yCheck.afterSideClose.backgroundInert&&restoredHandle(overlayHandleA11yCheck.afterSideClose.sidebar)&&restoredHandle(overlayHandleA11yCheck.afterSideClose.bottom)
   &&overlayHandleA11yCheck.summaryOverlay.backgroundInert&&blockedHandle(overlayHandleA11yCheck.summaryOverlay.sidebar)&&blockedHandle(overlayHandleA11yCheck.summaryOverlay.bottom)
   &&!overlayHandleA11yCheck.afterSummaryClose.backgroundInert&&restoredHandle(overlayHandleA11yCheck.afterSummaryClose.sidebar)&&restoredHandle(overlayHandleA11yCheck.afterSummaryClose.bottom);
-if(!resizeValid||!sideValid||!bottomValid||!mobileValid||!reviewEscapeValid||!lostCaptureValid||!rightPrefValid||!overlayLeftValid||!noMoveValid||!summaryLeftValid||!overlayHandleA11yValid)process.exit(1);
+const px=v=>parseFloat(v),near=(a,b,t=2)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=t;
+const handleOk=(h,viewport)=>h&&!h.hidden&&h.tabIndex===0&&h.left>=-1&&h.right<=viewport+1&&h.hit&&h.min<=h.now&&h.now<=h.max;
+const expandedFit=c=>{
+  if(!c||!c.expanded)return false;
+  const s=c.expanded,v=s.viewport;
+  return s.sb.left>=-1&&s.sb.right<=v+1&&s.rp.left>=-1&&s.rp.right<=v+1&&s.main.width>=440&&s.scrollWidth<=v
+    &&handleOk(s.sh,v)&&(c.panel==='summary'||handleOk(s.rh,v))
+    &&near(s.sh.now,s.sb.width)&&near(px(s.sidebarSizeVar),s.sb.width)&&near(px(s.sidebarVar),s.sb.width)
+    &&(c.panel==='summary'||near(s.rh.now,s.rp.width)&&near(px(s.rightVar),s.rp.width))
+    &&near(s.sh.max,Math.max(200,Math.min(480,Math.floor(v-s.rp.width-440))))
+    &&(c.panel==='summary'||near(s.rh.max,Math.max(280,Math.min(800,Math.floor(v-s.sb.width-440)))))
+    &&s.storedSidebar===String(c.sidebarPref)&&(c.panel==='summary'||s.storedRight===String(c.rightPref));
+};
+const collapsedExpandValid=collapsedExpandCases.length===5&&collapsedExpandCases.every(c=>{
+  if(c.error||!c.collapsed||!c.expanded||!c.afterRightClose||c.samples.length<10)return false;
+  const col=c.collapsed,v=col.viewport,trackTol=2;
+  const collapsedFit=col.sb.width<=trackTol&&col.sh.hidden&&col.main.width>=440-2&&col.rp.right<=v+1
+    &&(c.panel==='summary'||(near(col.rp.width,c.rightPref)&&near(col.rh.now,col.rp.width)&&near(col.rh.max,Math.max(280,Math.min(800,Math.floor(v-440))))) );
+  const transientOk=c.samples.every(s=>s.sbRight<=v+2&&s.rpRight<=v+2&&s.mainWidth>=440-2&&s.shLeft>=-2&&s.shRight<=v+2&&s.rhRight<=v+2);
+  const clickOk=c.handleClickAfter?.downs>=1&&!c.handleClickAfter.collapsed&&near(c.handleClickAfter.width,c.handleClickBefore.width);
+  const restored=c.afterRightClose.sb.width>=c.sidebarPref-2&&c.afterRightClose.main.width>=440&&c.afterRightClose.sb.right<=v+1;
+  return collapsedFit&&transientOk&&expandedFit(c)&&clickOk&&restored;
+});
+if(!collapsedExpandValid)console.error('collapsedExpandValid failed',collapsedExpandCases.map(c=>({panel:c.panel,rightPref:c.rightPref,sidebarPref:c.sidebarPref,viewport:c.viewport,error:c.error,collapsed:c.collapsed,expanded:c.expanded,samplesMin:c.samples?.length?{main:Math.min(...c.samples.map(s=>s.mainWidth)),rpRight:Math.max(...c.samples.map(s=>s.rpRight))}:null,handleClickAfter:c.handleClickAfter,afterCloseWidth:c.afterRightClose?.sb.width})));
+if(!resizeValid||!sideValid||!bottomValid||!mobileValid||!reviewEscapeValid||!lostCaptureValid||!rightPrefValid||!overlayLeftValid||!noMoveValid||!summaryLeftValid||!overlayHandleA11yValid||!collapsedExpandValid)process.exit(1);
 const sync=results.find(result=>result.breakpointSync)?.breakpointSync;
 const invalidPanel = results.some(result => {
   if (result.scrollWidth > result.width) return true;

@@ -505,8 +505,8 @@ function cacheThreadSummary(thread){
   state.threadSummaries.set(thread.id,prev?mergeThreadSummary(prev,summary):summary);
 }
 function parentSummaryFor(parentId,fallbackSummary){
-  let summary=state.threadSummaries.get(parentId)||fallbackSummary||null;
-  if(summary&&fallbackSummary)summary=mergeThreadSummary(fallbackSummary,summary);
+  const cached=state.threadSummaries.get(parentId),base=fallbackSummary?.id===parentId?fallbackSummary:null,validCached=cached?.id===parentId?cached:null;
+  let summary=validCached?(base?mergeThreadSummary(base,validCached):validCached):base;
   const listed=state.threads.find(x=>x.id===parentId);
   if(listed)summary=summary?mergeThreadSummary(summary,listed):listed;
   return summary;
@@ -1593,10 +1593,11 @@ function loadPanelResizeSize(key,fallback){const base=typeof fallback==='functio
 function createPanelResizer({handleId,panelId,axis,sign,cssVar,storageKey,defaultSize,limits,enabled,dragClass,onApply}){
   let preferred=loadPanelResizeSize(storageKey,defaultSize),value=preferred,drag=null;
   const handle=()=>document.getElementById(handleId),panel=()=>document.getElementById(panelId);
+  const refreshAria=()=>{const {min,max}=limits(),h=handle();if(h){h.setAttribute('aria-valuemin',String(min));h.setAttribute('aria-valuemax',String(max));h.setAttribute('aria-valuenow',String(value))}};
   const present=(size)=>{
     const {min,max}=limits();value=Math.min(max,Math.max(min,Math.round(size)));
     document.documentElement.style.setProperty(cssVar,`${value}px`);
-    const h=handle();if(h){h.setAttribute('aria-valuemin',String(min));h.setAttribute('aria-valuemax',String(max));h.setAttribute('aria-valuenow',String(value))}
+    refreshAria();
     onApply?.();return value;
   };
   const persist=size=>{try{localStorage.setItem(storageKey,String(size))}catch{}};
@@ -1646,20 +1647,21 @@ function createPanelResizer({handleId,panelId,axis,sign,cssVar,storageKey,defaul
     let next=null;if(event.key===growKey)next=value+PANEL_RESIZE_STEP;else if(event.key===shrinkKey)next=value-PANEL_RESIZE_STEP;else if(event.key==='Home')next=min;else if(event.key==='End')next=max;
     if(next!==null){event.preventDefault();preferred=present(next);persist(preferred)}
   });
-  return {sync};
+  return {sync,refreshAria};
 }
+function targetTrackWidth(name){return parseFloat(getComputedStyle(document.body).getPropertyValue(name))||0}
 const panelResizers=[
   createPanelResizer({handleId:'sidePanelResize',panelId:'sidePanel',axis:'x',sign:-1,cssVar:'--side-panel-w',storageKey:'codex-webui-side-panel-width',defaultSize:340,
-    limits:()=>{const sidebarWidth=$('#sidebar')?.getBoundingClientRect().width||0;return {min:280,max:Math.max(280,Math.min(800,Math.floor(innerWidth-sidebarWidth-440)))}},
+    limits:()=>{const sidebarWidth=overlayPanelsEnabled()||document.body.classList.contains('sidebar-collapsed')?0:targetTrackWidth('--sidebar-w');return {min:280,max:Math.max(280,Math.min(800,Math.floor(innerWidth-sidebarWidth-440)))}},
     enabled:()=>!overlayPanelsEnabled()&&document.body.classList.contains('side-panel-open'),dragClass:'side-panel-resizing',onApply:()=>requestAnimationFrame(()=>fitTerminal(terminalStates.side))}),
   createPanelResizer({handleId:'sidebarResize',panelId:'sidebar',axis:'x',sign:1,cssVar:'--sidebar-w-size',storageKey:'codex-webui-sidebar-width',defaultSize:275,
-    limits:()=>{const rightWidth=overlayPanelsEnabled()?0:document.body.classList.contains('side-panel-open')?($('#sidePanel')?.getBoundingClientRect().width||0):document.body.classList.contains('summary-panel-open')?($('#summaryPanel')?.getBoundingClientRect().width||0):0;return {min:200,max:Math.max(200,Math.min(480,Math.floor(innerWidth-rightWidth-440)))}},
+    limits:()=>{const rightWidth=overlayPanelsEnabled()?0:targetTrackWidth('--right-panel-w');return {min:200,max:Math.max(200,Math.min(480,Math.floor(innerWidth-rightWidth-440)))}},
     enabled:()=>!document.documentElement.classList.contains('mobile-device')&&innerWidth>720&&!document.body.classList.contains('sidebar-collapsed'),dragClass:'sidebar-resizing'}),
   createPanelResizer({handleId:'bottomPanelResize',panelId:'bottomPanel',axis:'y',sign:-1,cssVar:'--bottom-panel-h-size',storageKey:'codex-webui-bottom-panel-height',defaultSize:()=>Math.min(innerHeight*.34,300),
     limits:()=>({min:120,max:Math.max(120,Math.floor(innerHeight-46-220))}),
     enabled:()=>!$('#bottomPanel')?.hidden,dragClass:'bottom-panel-resizing',onApply:()=>requestAnimationFrame(()=>fitTerminal(terminalStates.bottom))}),
 ];
-function syncPanelResizers(){for(const resizer of panelResizers)resizer.sync()}
+function syncPanelResizers(){for(const resizer of panelResizers)resizer.sync();for(const resizer of panelResizers)resizer.refreshAria()}
 let sideFilesRoot;
 let sideFilesController;
 function showFileTreeStatus(container,message,pending=false){

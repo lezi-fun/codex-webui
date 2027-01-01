@@ -278,6 +278,44 @@ try {
   await page.waitForFunction(() => document.querySelector('#threadTitle')?.textContent === '按需解析的真实父名' && document.querySelector('#threadParentLink')?.hidden);
   assert.equal((await headingState()).linkVisible, false);
 
+  stage = '7: mismatched parent fallback/cached summary id';
+  // 7. Known parentId whose fallbackSummary belongs to another thread (and parent is absent from threads/cache) must use generic label and navigate by {id:parentId}.
+  await page.evaluate(() => {
+    const { state } = globalThis.__codexWebuiDebug, parentId = 'uncached-mismatch-parent', childId = 'fresh-mismatch-child';
+    state.threadSummaries.delete(parentId);
+    state.threadParents.delete(childId);
+    state.threads = state.threads.filter(item => item.id !== parentId && item.id !== childId);
+    window.__setupThread({ id: parentId, name: '父任务read真实标题' });
+    window.__setupThread({ id: childId, name: '全新子任务标题', parentThreadId: parentId });
+  });
+  await page.evaluate(() => globalThis.__codexWebuiDebug.openThread(
+    'fresh-mismatch-child',
+    { id: 'fresh-mismatch-child', name: '全新子任务标题' },
+    { fromSideTask: true, parentId: 'uncached-mismatch-parent', parentSummary: { id: 'unrelated-fallback-thread', name: '无关会话的兜底名' } },
+  ));
+  await page.waitForFunction(() => globalThis.__codexWebuiDebug.state.active?.id === 'fresh-mismatch-child' && document.querySelector('#threadTitle')?.textContent === '全新子任务标题');
+  const mismatchHeading = await headingState();
+  assert.equal(mismatchHeading.linkVisible, true);
+  assert.equal(mismatchHeading.linkText, 'Parent task');
+  const readsBeforeMismatchReturn = await page.evaluate(() => window.__readIds.length);
+  await page.click('#threadParentLink');
+  await page.waitForFunction(() => globalThis.__codexWebuiDebug.state.active?.id === 'uncached-mismatch-parent' && document.querySelector('#threadTitle')?.textContent === '父任务read真实标题');
+  assert.ok((await page.evaluate(() => window.__readIds.slice())).slice(readsBeforeMismatchReturn).includes('uncached-mismatch-parent'));
+  assert.equal((await headingState()).linkVisible, false);
+
+  // 7b. A cached entry stored under parentId whose own id differs is not used either.
+  await page.evaluate(() => {
+    const { state } = globalThis.__codexWebuiDebug, parentId = 'uncached-mismatch-parent';
+    state.threadSummaries.set(parentId, { id: 'wrong-cached-id', name: '错误缓存标题' });
+    state.threadParents.set('fresh-mismatch-child', { parentId, parentSummary: null });
+  });
+  await page.evaluate(() => globalThis.__codexWebuiDebug.openThread('fresh-mismatch-child'));
+  await page.waitForFunction(() => globalThis.__codexWebuiDebug.state.active?.id === 'fresh-mismatch-child' && document.querySelector('#threadTitle')?.textContent === '全新子任务标题');
+  await page.evaluate(() => globalThis.__codexWebuiDebug.renderHeader());
+  assert.equal((await headingState()).linkText, 'Parent task');
+  await page.click('#threadParentLink');
+  await page.waitForFunction(() => globalThis.__codexWebuiDebug.state.active?.id === 'uncached-mismatch-parent' && document.querySelector('#threadTitle')?.textContent === '父任务read真实标题');
+
   assert.deepEqual(errors, []);
   console.log('subtask-header.e2e.mjs passed');
 } catch (error) {
