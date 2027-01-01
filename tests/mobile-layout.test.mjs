@@ -52,7 +52,7 @@ await narrow.locator('#filesPanel').waitFor();
 const filesPanel=await narrow.evaluate(()=>({
   sideOpen:document.body.classList.contains('side-panel-open'),
   folderDialogOpen:document.querySelector('#folderDialog').open,
-  tab:document.querySelector('#utilityTab').textContent.trim(),
+  tab:document.querySelector('.side-panel-tab[data-side-panel-tab="files"]')?.textContent.trim(),
 }));
 await narrow.keyboard.press('Escape');
 await narrow.waitForFunction(()=>document.activeElement?.id==='toggleSidePanel');
